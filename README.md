@@ -1,4 +1,4 @@
-# PlanForge - Enterprise Project Management System
+# WhiteInk-DesignStudio-Portal - Enterprise Project Management System
 
 A full-stack, production-grade Project Management System with Role-Based Access Control (RBAC), relational data modeling, dynamic project progress calculations, interactive Kanban task boards, project discussion streams, and workspace analytics.
 
