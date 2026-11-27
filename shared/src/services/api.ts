@@ -253,6 +253,8 @@ export const api = {
     status?: ProjectStatus;
     priority?: ProjectPriority;
     memberIds?: string[];
+    handoverNote?: string;
+    driveUrl?: string;
   }) =>
     request<Project>('/projects', {
       method: 'POST',

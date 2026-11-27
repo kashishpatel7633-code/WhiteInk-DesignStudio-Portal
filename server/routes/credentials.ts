@@ -19,7 +19,22 @@ credentialsRouter.get(
   (req: AuthenticatedRequest, res: Response) => {
     try {
       // SUPER_ADMIN sees all issued credentials across the system
-      const credentials = db.getIssuedCredentials();
+      let credentials = db.getIssuedCredentials();
+
+      // Ensure every user has a credential record in vault
+      const allUsers = db.getUsers();
+      for (const u of allUsers) {
+        const hasCred = credentials.some((c) => c.userId === u.id);
+        if (!hasCred) {
+          db.upsertIssuedCredential({
+            userId: u.id,
+            email: u.email,
+            plaintextPassword: 'ChangeMe@123',
+            createdById: req.user!.id,
+          });
+        }
+      }
+      credentials = db.getIssuedCredentials();
 
       // Populate recipient and issuer metadata
       const populated = credentials.map((cred) => {
@@ -30,7 +45,7 @@ credentialsRouter.get(
         return {
           id: cred.id,
           userId: cred.userId,
-          email: cred.email,
+          email: user?.email || cred.email,
           plaintextPassword: cred.plaintextPassword,
           createdById: cred.createdById,
           createdAt: cred.createdAt,

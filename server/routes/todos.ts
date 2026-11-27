@@ -74,6 +74,11 @@ todosRouter.post('/', (req: AuthenticatedRequest, res: Response) => {
               message: `Todo #${i + 1}: Personal todos cannot be assigned to clients or client administrators`,
             });
           }
+          if (req.user!.role === 'TEAM_MEMBER' && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+            return res.status(403).json({
+              message: `Todo #${i + 1}: Team members cannot assign todos to Admin or Super Admin`,
+            });
+          }
         }
       }
 
@@ -112,6 +117,11 @@ todosRouter.post('/', (req: AuthenticatedRequest, res: Response) => {
       if (target.role === 'CLIENT' || target.role === 'CLIENT_ADMIN') {
         return res.status(400).json({
           message: 'Personal todos cannot be assigned to clients or client administrators',
+        });
+      }
+      if (req.user!.role === 'TEAM_MEMBER' && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+        return res.status(403).json({
+          message: 'Team members cannot assign todos to Admin or Super Admin',
         });
       }
     }
@@ -165,6 +175,11 @@ todosRouter.put('/:id', (req: AuthenticatedRequest, res: Response) => {
       if (target.role === 'CLIENT' || target.role === 'CLIENT_ADMIN') {
         return res.status(400).json({
           message: 'Personal todos cannot be assigned to clients or client administrators',
+        });
+      }
+      if (req.user!.role === 'TEAM_MEMBER' && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+        return res.status(403).json({
+          message: 'Team members cannot assign todos to Admin or Super Admin',
         });
       }
     }

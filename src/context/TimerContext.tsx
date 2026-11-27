@@ -24,6 +24,8 @@ import {
   X,
   Volume2,
   Maximize2,
+  UtensilsCrossed,
+  Coffee,
 } from 'lucide-react';
 
 interface PersistedFocusState {
@@ -61,25 +63,44 @@ interface TimerContextType {
   setFocusMinutes: (minutes: number) => void;
   setFocusNotes: (notes: string) => void;
   stopFocusAlarm: () => void;
+  snoozeFocusTimer: (minutes?: number) => void;
   logAndCloseFocusTimer: (customNotes?: string) => Promise<void>;
   openFocusModal: (task?: Task | PersonalTodo | null) => void;
   closeFocusModal: () => void;
   cancelFocusTimer: () => void;
+
+  // Lunch Break Audio Alarm (1:15 PM & 2:00 PM)
+  isLunchStartAlarmActive: boolean;
+  isLunchEndAlarmActive: boolean;
+  dismissLunchAlarm: () => void;
+  triggerTestLunchAlarm: (type?: 'start' | 'end') => void;
+
+  // Shift End Audio Siren (officeEndTime / 18:30)
+  isShiftEndAlarmActive: boolean;
+  dismissShiftEndAlarm: () => void;
+  triggerTestShiftEndAlarm: () => void;
 }
 
 const TimerContext = createContext<TimerContextType | undefined>(undefined);
 
 const PERIODIC_CHECKIN_STORAGE_KEY = 'white_ink_periodic_checkin_target_ts';
 const FOCUS_TIMER_STORAGE_KEY = 'white_ink_focus_timer_state';
+const ATTENDANCE_CLOCKED_IN_KEY = 'white_ink_is_clocked_in';
+const ATTENDANCE_ON_BREAK_KEY = 'white_ink_is_on_break';
 const PERIODIC_CYCLE_SECONDS = 15 * 60; // 15 minutes = 900 seconds
 
 export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
+  const isStaff = user && (user.role === 'TEAM_MEMBER' || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN');
   const isTeamMember = user?.role === 'TEAM_MEMBER';
 
   // Attendance states for 15-minute check-in
-  const [isClockedIn, setIsClockedIn] = useState<boolean>(false);
-  const [isOnBreak, setIsOnBreak] = useState<boolean>(false);
+  const [isClockedIn, setIsClockedIn] = useState<boolean>(() => {
+    return localStorage.getItem(ATTENDANCE_CLOCKED_IN_KEY) === 'true';
+  });
+  const [isOnBreak, setIsOnBreak] = useState<boolean>(() => {
+    return localStorage.getItem(ATTENDANCE_ON_BREAK_KEY) === 'true';
+  });
   const [periodicSecondsLeft, setPeriodicSecondsLeft] = useState<number>(PERIODIC_CYCLE_SECONDS);
   const [isPeriodicAlarmActive, setIsPeriodicAlarmActive] = useState<boolean>(false);
 
@@ -93,26 +114,114 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isFocusModalOpen, setIsFocusModalOpen] = useState<boolean>(false);
   const [isLoggingFocus, setIsLoggingFocus] = useState<boolean>(false);
 
+  // Lunch Break audio alarms (1:15 PM Start & 2:00 PM End)
+  const [isLunchStartAlarmActive, setIsLunchStartAlarmActive] = useState<boolean>(false);
+  const [isLunchEndAlarmActive, setIsLunchEndAlarmActive] = useState<boolean>(false);
+
+  // Shift End siren alarm state (e.g. 18:30 / officeEndTime)
+  const [officeEndTime, setOfficeEndTime] = useState<string>('18:30');
+  const [isShiftEndAlarmActive, setIsShiftEndAlarmActive] = useState<boolean>(false);
+
   const targetEndTsRef = useRef<number | null>(null);
+
+  const dismissLunchAlarm = useCallback(() => {
+    setIsLunchStartAlarmActive(false);
+    setIsLunchEndAlarmActive(false);
+    soundAlerts.stopAlarm();
+  }, []);
+
+  const triggerTestLunchAlarm = useCallback((type: 'start' | 'end' = 'start') => {
+    if (type === 'start') {
+      setIsLunchStartAlarmActive(true);
+      setIsLunchEndAlarmActive(false);
+    } else {
+      setIsLunchEndAlarmActive(true);
+      setIsLunchStartAlarmActive(false);
+    }
+    soundAlerts.playSiren(2.5);
+  }, []);
+
+  const dismissShiftEndAlarm = useCallback(() => {
+    setIsShiftEndAlarmActive(false);
+    soundAlerts.stopAlarm();
+  }, []);
+
+  const triggerTestShiftEndAlarm = useCallback(() => {
+    setIsShiftEndAlarmActive(true);
+    soundAlerts.playSiren(3.5);
+  }, []);
+
+  // Fetch configured shift schedule
+  useEffect(() => {
+    if (!user) return;
+    const loadSchedule = async () => {
+      try {
+        const [settingsRes, overrideRes] = await Promise.allSettled([
+          api.getSettings(),
+          api.getMyScheduleOverride(),
+        ]);
+        let end = '18:30';
+        if (settingsRes.status === 'fulfilled' && settingsRes.value?.officeEndTime) {
+          end = settingsRes.value.officeEndTime;
+        }
+        if (overrideRes.status === 'fulfilled' && overrideRes.value?.override?.customEndTime) {
+          end = overrideRes.value.override.customEndTime;
+        }
+        setOfficeEndTime(end);
+      } catch {
+        // Fallback default 18:30
+      }
+    };
+    loadSchedule();
+  }, [user?.id]);
+
+  const handleStartLunchBreakFromAlarm = useCallback(async () => {
+    dismissLunchAlarm();
+    try {
+      await api.startBreak({ breakType: 'LUNCH' });
+      soundAlerts.playSiren(2.5);
+      setIsOnBreak(true);
+      localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'true');
+    } catch (e) {
+      console.warn('Failed to start lunch break:', e);
+    }
+  }, [dismissLunchAlarm]);
+
+  const handleEndLunchBreakFromAlarm = useCallback(async () => {
+    dismissLunchAlarm();
+    try {
+      await api.endBreak();
+      soundAlerts.playSiren(2.5);
+      setIsOnBreak(false);
+      localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'false');
+    } catch (e) {
+      console.warn('Failed to end break:', e);
+    }
+  }, [dismissLunchAlarm]);
 
   // Load initial attendance state
   const refreshAttendanceStatus = useCallback(async () => {
-    if (!isTeamMember) return;
+    if (!isStaff) return;
     try {
       const res = await api.getTodayAttendance();
       const att = res.attendance;
       if (att && att.clockIn && !att.clockOut) {
         setIsClockedIn(true);
+        localStorage.setItem(ATTENDANCE_CLOCKED_IN_KEY, 'true');
         const activeBrk = att.breaks?.find((b: any) => !b.endTime);
-        setIsOnBreak(!!activeBrk);
+        const onBrk = !!activeBrk;
+        setIsOnBreak(onBrk);
+        localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, String(onBrk));
       } else {
         setIsClockedIn(false);
         setIsOnBreak(false);
+        localStorage.setItem(ATTENDANCE_CLOCKED_IN_KEY, 'false');
+        localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'false');
       }
     } catch {
       // ignore
     }
-  }, [isTeamMember]);
+  }, [isStaff]);
 
   useEffect(() => {
     refreshAttendanceStatus();
@@ -257,6 +366,57 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
     }
+
+    // 3. Tick Daily Lunch Break Alarms (1:15 PM Start & 2:00 PM End)
+    if (isStaff && isClockedIn) {
+      const nowObj = new Date();
+      const hours = nowObj.getHours();
+      const minutes = nowObj.getMinutes();
+      const todayDateStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, '0')}-${String(nowObj.getDate()).padStart(2, '0')}`;
+
+      // 1:15 PM = 13:15
+      const lunchStartStorageKey = `white_ink_lunch_start_alert_${todayDateStr}`;
+      if (hours === 13 && minutes >= 15 && minutes < 30) {
+        if (!localStorage.getItem(lunchStartStorageKey) && !isLunchStartAlarmActive) {
+          localStorage.setItem(lunchStartStorageKey, 'true');
+          setIsLunchStartAlarmActive(true);
+          soundAlerts.startContinuousAlarm('lunch');
+          triggerLocalNotification('White Ink Design Studio', {
+            body: '🍱 Lunch Break Time (1:15 PM – 2:00 PM)! Take a break and recharge.',
+            icon: '/white-ink-logo.png',
+          });
+        }
+      }
+
+      // 2:00 PM = 14:00
+      const lunchEndStorageKey = `white_ink_lunch_end_alert_${todayDateStr}`;
+      if (hours === 14 && minutes >= 0 && minutes < 15) {
+        if (!localStorage.getItem(lunchEndStorageKey) && !isLunchEndAlarmActive) {
+          localStorage.setItem(lunchEndStorageKey, 'true');
+          setIsLunchEndAlarmActive(true);
+          soundAlerts.playSiren(2.5);
+          triggerLocalNotification('White Ink Design Studio', {
+            body: '🍱 Lunch Break Over (2:00 PM)! Time to resume studio work.',
+            icon: '/white-ink-logo.png',
+          });
+        }
+      }
+
+      // 4. Tick Daily Shift End Siren (e.g. 18:30 / officeEndTime)
+      const [endH, endM] = (officeEndTime || '18:30').split(':').map((v) => parseInt(v, 10) || 0);
+      const shiftEndStorageKey = `white_ink_shift_end_alert_${todayDateStr}`;
+      if (hours === endH && minutes >= endM && minutes < endM + 15) {
+        if (!localStorage.getItem(shiftEndStorageKey) && !isShiftEndAlarmActive) {
+          localStorage.setItem(shiftEndStorageKey, 'true');
+          setIsShiftEndAlarmActive(true);
+          soundAlerts.playSiren(3.5);
+          triggerLocalNotification('White Ink Design Studio', {
+            body: `⏰ Shift Completed (${officeEndTime || '18:30'})! Scheduled work hours have ended. Time to pack up and head home!`,
+            icon: '/white-ink-logo.png',
+          });
+        }
+      }
+    }
   }, [
     shouldRunPeriodic,
     isPeriodicAlarmActive,
@@ -265,6 +425,12 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     focusTotalSeconds,
     focusNotes,
     saveFocusState,
+    isStaff,
+    isClockedIn,
+    isLunchStartAlarmActive,
+    isLunchEndAlarmActive,
+    isShiftEndAlarmActive,
+    officeEndTime,
   ]);
 
   // Web Worker for background ticking (Chrome minimizes / background tabs do NOT throttle Web Workers!)
@@ -342,22 +508,38 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setAttendanceActiveState = useCallback((clockedIn: boolean, onBrk: boolean) => {
     setIsClockedIn(clockedIn);
     setIsOnBreak(onBrk);
+    localStorage.setItem(ATTENDANCE_CLOCKED_IN_KEY, String(clockedIn));
+    localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, String(onBrk));
+
     if (!clockedIn || onBrk) {
       if (isPeriodicAlarmActive) {
         setIsPeriodicAlarmActive(false);
         soundAlerts.stopAlarm();
       }
     } else {
-      // Started shift or returned from break
-      const nextTarget = Date.now() + PERIODIC_CYCLE_SECONDS * 1000;
-      localStorage.setItem(PERIODIC_CHECKIN_STORAGE_KEY, String(nextTarget));
-      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
+      // Check if an existing valid future target is ALREADY running in localStorage
+      const savedTarget = localStorage.getItem(PERIODIC_CHECKIN_STORAGE_KEY);
+      const now = Date.now();
+      const existingTarget = savedTarget ? parseInt(savedTarget, 10) : 0;
+      if (!existingTarget || isNaN(existingTarget) || existingTarget <= now) {
+        const nextTarget = now + PERIODIC_CYCLE_SECONDS * 1000;
+        localStorage.setItem(PERIODIC_CHECKIN_STORAGE_KEY, String(nextTarget));
+        setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
+      } else {
+        const remaining = Math.max(0, Math.ceil((existingTarget - now) / 1000));
+        setPeriodicSecondsLeft(remaining);
+      }
     }
   }, [isPeriodicAlarmActive]);
 
   // Focus Timer handlers
-  const startFocusTimer = useCallback((task: Task | PersonalTodo, minutes = 25) => {
-    const totalSec = minutes * 60;
+  const startFocusTimer = useCallback((task: Task | PersonalTodo, minutes?: number) => {
+    const taskAllocated =
+      'allocatedMinutes' in task && typeof task.allocatedMinutes === 'number' && task.allocatedMinutes > 0
+        ? task.allocatedMinutes
+        : null;
+    const initialMins = minutes !== undefined ? minutes : (taskAllocated || 25);
+    const totalSec = initialMins * 60;
     const targetEnd = Date.now() + totalSec * 1000;
     targetEndTsRef.current = targetEnd;
 
@@ -468,6 +650,20 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [activeFocusTask, focusTotalSeconds, focusNotes, saveFocusState]);
 
+  const snoozeFocusTimer = useCallback((minutes = 15) => {
+    if (!activeFocusTask) return;
+    soundAlerts.stopAlarm();
+    setIsFocusAlarmRinging(false);
+    const totalSec = minutes * 60;
+    const targetEnd = Date.now() + totalSec * 1000;
+    targetEndTsRef.current = targetEnd;
+    setFocusTotalSeconds(totalSec);
+    setFocusSecondsRemaining(totalSec);
+    setIsFocusTimerActive(true);
+    soundAlerts.playBeep(440, 'sine', 0.1, 0.1);
+    saveFocusState(activeFocusTask, targetEnd, totalSec, totalSec, true, focusNotes, false);
+  }, [activeFocusTask, focusNotes, saveFocusState]);
+
   const cancelFocusTimer = useCallback(() => {
     setIsFocusTimerActive(false);
     setIsFocusAlarmRinging(false);
@@ -521,6 +717,25 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }, []);
 
+  // Dismiss all alarms and modals when user logs out
+  useEffect(() => {
+    if (!user) {
+      setIsFocusModalOpen(false);
+      setIsPeriodicAlarmActive(false);
+      setIsLunchStartAlarmActive(false);
+      setIsLunchEndAlarmActive(false);
+      setIsShiftEndAlarmActive(false);
+      soundAlerts.stopAlarm();
+    }
+  }, [user]);
+
+  const isAuthPage = typeof window !== 'undefined' && (
+    window.location.pathname.includes('/login') ||
+    window.location.pathname.includes('/signup') ||
+    window.location.hash.includes('/login') ||
+    window.location.hash.includes('/signup')
+  );
+
   const progressPercent =
     focusTotalSeconds > 0
       ? ((focusTotalSeconds - focusSecondsRemaining) / focusTotalSeconds) * 100
@@ -551,13 +766,122 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setFocusMinutes,
         setFocusNotes,
         stopFocusAlarm,
+        snoozeFocusTimer,
         logAndCloseFocusTimer,
         openFocusModal,
         closeFocusModal,
         cancelFocusTimer,
+
+        isLunchStartAlarmActive,
+        isLunchEndAlarmActive,
+        dismissLunchAlarm,
+        triggerTestLunchAlarm,
+
+        isShiftEndAlarmActive,
+        dismissShiftEndAlarm,
+        triggerTestShiftEndAlarm,
       }}
     >
       {children}
+
+      {/* Render modals & widgets ONLY when user is logged in and not on login or signup */}
+      {user && !isAuthPage && (
+        <>
+          {/* Shift End Audio Siren Modal */}
+          {isShiftEndAlarmActive && (
+            <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-gold-fade-in">
+              <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#BA954F] shadow-2xl p-6 text-center space-y-5 animate-pulse">
+                <div className="mx-auto h-20 w-20 rounded-full bg-[#FAF4EC] border-2 border-[#BA954F] flex items-center justify-center text-[#BA954F]">
+                  <BellRing className="h-10 w-10 animate-bounce" />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA954F] text-white text-xs font-bold shadow-xs">
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Shift Completed Siren ({officeEndTime || '18:30'})
+                  </div>
+                  <h2 className="text-xl font-bold text-[#1C1917]">
+                    Shift Completed · Time to Go Home! 🏡
+                  </h2>
+                  <p className="text-xs text-[#78716C] leading-relaxed">
+                    Your scheduled studio work hours have concluded ({officeEndTime || '18:30'}). Great job today! Please save your work and remember to clock out.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={dismissShiftEndAlarm}
+                    className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
+                  >
+                    <CheckCircle className="h-5 w-5" />
+                    Acknowledge & Dismiss Siren
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+      {/* ========================================================================= */}
+      {/* 0. GLOBAL LUNCH BREAK ALARM MODAL (1:15 PM Start & 2:00 PM End) */}
+      {/* ========================================================================= */}
+      {(isLunchStartAlarmActive || isLunchEndAlarmActive) && (
+        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-gold-fade-in">
+          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#BA954F] shadow-2xl p-6 text-center space-y-5 animate-pulse">
+            <div className="mx-auto h-20 w-20 rounded-full bg-[#FAF4EC] border-2 border-[#BA954F] flex items-center justify-center text-[#BA954F]">
+              <UtensilsCrossed className="h-10 w-10 animate-bounce" />
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA954F] text-white text-xs font-bold shadow-xs">
+                <Volume2 className="h-3.5 w-3.5" />
+                {isLunchStartAlarmActive ? '🍱 Lunch Break Time (1:15 PM – 2:00 PM)' : '🍱 Lunch Break Complete (2:00 PM)'}
+              </div>
+              <h2 className="text-xl font-bold text-[#1C1917]">
+                {isLunchStartAlarmActive ? 'Studio Lunch Break Time!' : 'Lunch Break is Over!'}
+              </h2>
+              <p className="text-xs text-[#78716C] leading-relaxed">
+                {isLunchStartAlarmActive
+                  ? 'It is 1:15 PM. Studio lunch hours are 1:15 PM to 2:00 PM. Please take your lunch break, rest, and refresh.'
+                  : 'It is 2:00 PM. Studio lunch hours are complete. Time to resume your afternoon design work.'}
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="button"
+                onClick={dismissLunchAlarm}
+                className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
+              >
+                <CheckCircle className="h-5 w-5" />
+                Dismiss Alarm · Silence Sound
+              </button>
+
+              {isLunchStartAlarmActive && !isOnBreak && (
+                <button
+                  type="button"
+                  onClick={handleStartLunchBreakFromAlarm}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#BA954F] font-semibold text-xs border border-[#EDE3D4] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Coffee className="h-4 w-4" />
+                  Log Lunch Break in Attendance (Optional)
+                </button>
+              )}
+
+              {isLunchEndAlarmActive && isOnBreak && (
+                <button
+                  type="button"
+                  onClick={handleEndLunchBreakFromAlarm}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#2D6A4F] font-semibold text-xs border border-[#D1E7D8] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  End Break & Resume Work
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 1. GLOBAL 15-MINUTE ATTENDANCE CHECK-IN ALARM MODAL */}
@@ -797,14 +1121,26 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               {/* Action Buttons */}
               <div className="flex items-center justify-center gap-3">
                 {isFocusAlarmRinging ? (
-                  <button
-                    type="button"
-                    onClick={stopFocusAlarm}
-                    className="px-6 py-3 rounded-2xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer animate-pulse"
-                  >
-                    <BellOff className="h-5 w-5" />
-                    Stop Alarm
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={stopFocusAlarm}
+                      className="px-5 py-3 rounded-2xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer animate-pulse"
+                    >
+                      <BellOff className="h-5 w-5" />
+                      Stop Alarm
+                    </button>
+                    {isStaff && (
+                      <button
+                        type="button"
+                        onClick={() => snoozeFocusTimer(15)}
+                        className="px-5 py-3 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer btn-hover-lift"
+                      >
+                        <Timer className="h-5 w-5" />
+                        Snooze 15m
+                      </button>
+                    )}
+                  </div>
                 ) : !isFocusTimerActive ? (
                   <button
                     type="button"
@@ -882,6 +1218,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </TimerContext.Provider>
   );

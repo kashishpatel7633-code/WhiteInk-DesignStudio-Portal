@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Modal } from '../components/common/Modal';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { PerformanceReview, ReviewStatus, User } from '../types';
@@ -455,23 +456,13 @@ export const PerformancePage: React.FC = () => {
       )}
 
       {/* Conduct/Edit Review Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-card rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gold-300 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-gold-200 pb-3">
-              <h2 className="text-lg font-bold text-heading flex items-center gap-2">
-                <Award className="h-5 w-5 text-gold-600" />
-                {isEditing ? 'Edit Performance Appraisal' : 'Conduct Performance Appraisal'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 text-black/50 hover:text-black rounded-lg cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={isEditing ? 'Edit Performance Appraisal' : 'Conduct Performance Appraisal'}
+        maxWidth="lg"
+      >
+        <div className="space-y-4">
             {modalError && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-lg">
                 {modalError}
@@ -586,9 +577,8 @@ export const PerformancePage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

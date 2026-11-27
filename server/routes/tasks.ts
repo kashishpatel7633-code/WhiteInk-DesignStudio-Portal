@@ -20,16 +20,19 @@ const excelUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
   fileFilter: (_req, file, cb) => {
-    const isExcel =
+    const isSpreadsheet =
       file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
       file.mimetype === 'application/vnd.ms-excel' ||
       file.mimetype === 'application/octet-stream' ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/csv' ||
       file.originalname.toLowerCase().endsWith('.xlsx') ||
-      file.originalname.toLowerCase().endsWith('.xls');
-    if (isExcel) {
+      file.originalname.toLowerCase().endsWith('.xls') ||
+      file.originalname.toLowerCase().endsWith('.csv');
+    if (isSpreadsheet) {
       cb(null, true);
     } else {
-      cb(new Error('Only Excel files (.xlsx, .xls) are supported.'));
+      cb(new Error('Only Excel and CSV spreadsheet files (.xlsx, .xls, .csv) are supported.'));
     }
   },
 });
@@ -151,7 +154,7 @@ tasksRouter.post('/import', requireAuth, excelUpload.single('file'), (req: Authe
       const title = String(rawTitle).trim();
 
       const rawDesc = getRowValue(row, 'Description', 'Task Description', 'Details', 'Notes');
-      const description = rawDesc ? String(rawDesc).trim() : null;
+      const description = rawDesc && String(rawDesc).trim() ? String(rawDesc).trim() : title;
 
       const rawProject = getRowValue(row, 'Project Name', 'Project', 'Project ID', 'ProjectName') || defaultProjectId;
       const projectIdentifier = rawProject ? String(rawProject).trim() : '';
@@ -186,15 +189,7 @@ tasksRouter.post('/import', requireAuth, excelUpload.single('file'), (req: Authe
         return;
       }
 
-      // Validation 1b: Description (Mandatory)
-      if (!description || !description.trim()) {
-        failedRows.push({
-          row: rowNum,
-          title,
-          reason: 'Task description is mandatory.',
-        });
-        return;
-      }
+      // Fallback description to title if omitted in Excel (matches UI guide)
 
       // Validation 2: Project
       if (!projectIdentifier) {
@@ -260,13 +255,25 @@ tasksRouter.post('/import', requireAuth, excelUpload.single('file'), (req: Authe
           return;
         }
 
+        if (currentUser.role === 'TEAM_MEMBER' && (matchedUser.role === 'ADMIN' || matchedUser.role === 'SUPER_ADMIN')) {
+          failedRows.push({
+            row: rowNum,
+            title,
+            reason: `Team members cannot assign tasks to Admin or Super Admin ("${matchedUser.name}").`,
+          });
+          return;
+        }
+
         assignedToId = matchedUser.id;
+      } else if (currentUser.role === 'TEAM_MEMBER') {
+        assignedToId = currentUser.id;
       }
 
       // Validation 4: Priority
       let priority: TaskPriority = 'MEDIUM';
       const validPriorities: Record<string, TaskPriority> = {
         LOW: 'LOW',
+        MED: 'MEDIUM',
         MEDIUM: 'MEDIUM',
         HIGH: 'HIGH',
         URGENT: 'URGENT',
@@ -332,7 +339,15 @@ tasksRouter.post('/import', requireAuth, excelUpload.single('file'), (req: Authe
             return;
           }
         } else {
-          const parsed = new Date(String(rawDueDate).trim());
+          const dateStr = String(rawDueDate).trim();
+          const ddmmyyyyMatch = dateStr.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+          let parsed: Date;
+          if (ddmmyyyyMatch) {
+            const [, dd, mm, yyyy] = ddmmyyyyMatch;
+            parsed = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T00:00:00`);
+          } else {
+            parsed = new Date(dateStr);
+          }
           if (!isNaN(parsed.getTime())) {
             dueDateIso = parsed.toISOString();
           } else {
@@ -384,6 +399,7 @@ tasksRouter.post('/import', requireAuth, excelUpload.single('file'), (req: Authe
         entityType: 'TASK',
         details: `Imported ${importedTasks.length} tasks from Excel (${failedRows.length} failed rows)`,
       });
+      broadcastUpdate('tasks', 'import', { count: importedTasks.length });
     }
 
     return res.status(200).json({
@@ -418,7 +434,12 @@ tasksRouter.get('/', requireAuth, (req: AuthenticatedRequest, res: Response) => 
     const allowedProjectIds = new Set(clientProjects.map((p) => p.id));
     allTasks = allTasks.filter((t) => allowedProjectIds.has(t.projectId));
   } else if (currentUser.role === 'TEAM_MEMBER') {
-    allTasks = allTasks.filter((t) => t.assignedToId === currentUser.id || t.submittedById === currentUser.id);
+    allTasks = allTasks.filter(
+      (t) =>
+        t.assignedToId === currentUser.id ||
+        t.submittedById === currentUser.id ||
+        t.createdById === currentUser.id
+    );
   }
 
   // Filters
@@ -579,6 +600,14 @@ tasksRouter.post('/', requireAuth, (req: AuthenticatedRequest, res: Response) =>
               message: `Task #${i + 1}: Forbidden: You can only create tasks in projects you are assigned to.`,
             });
           }
+          if (item.assignedToId && item.assignedToId !== currentUser.id) {
+            const target = db.getUserById(item.assignedToId);
+            if (target && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+              return res.status(403).json({
+                message: `Task #${i + 1}: Team members cannot assign tasks to Admin or Super Admin.`,
+              });
+            }
+          }
         }
       }
 
@@ -672,6 +701,12 @@ tasksRouter.post('/', requireAuth, (req: AuthenticatedRequest, res: Response) =>
       if (!isProjectMember && project.createdById !== currentUser.id) {
         return res.status(403).json({ message: 'Forbidden: You can only create tasks in projects you are assigned to.' });
       }
+      if (assignedToId && assignedToId !== currentUser.id) {
+        const target = db.getUserById(assignedToId);
+        if (target && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+          return res.status(403).json({ message: 'Team members cannot assign tasks to Admin or Super Admin.' });
+        }
+      }
     }
 
     const parsedAllocated = typeof allocatedMinutes === 'number' ? allocatedMinutes : (allocatedMinutes ? Number(allocatedMinutes) : null);
@@ -760,6 +795,12 @@ tasksRouter.patch('/:id', requireAuth, (req: AuthenticatedRequest, res: Response
       }
       if (status === 'REVIEW') {
         return res.status(400).json({ message: 'Use Submit for Client Approval after reaching 100% progress.' });
+      }
+      if (assignedToId && assignedToId !== currentUser.id) {
+        const target = db.getUserById(assignedToId);
+        if (target && (target.role === 'ADMIN' || target.role === 'SUPER_ADMIN')) {
+          return res.status(403).json({ message: 'Team members cannot assign tasks to Admin or Super Admin.' });
+        }
       }
     }
 

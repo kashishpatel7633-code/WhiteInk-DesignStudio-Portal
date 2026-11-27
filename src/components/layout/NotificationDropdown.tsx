@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { Notification, NotificationType } from '../../types';
+import { soundAlerts } from '../../utils/soundAlerts';
 
 interface NotificationDropdownProps {
   onNavigate?: (path: string) => void;
@@ -27,12 +28,19 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const prevUnreadRef = useRef<number | null>(null);
+
   const fetchNotifications = async () => {
     try {
       setLoading(true);
       const res = await api.getNotifications();
+      const currentUnread = res.unreadCount || 0;
+      if (prevUnreadRef.current !== null && currentUnread > prevUnreadRef.current) {
+        soundAlerts.playNotificationSound();
+      }
+      prevUnreadRef.current = currentUnread;
       setNotifications(res.notifications || []);
-      setUnreadCount(res.unreadCount || 0);
+      setUnreadCount(currentUnread);
     } catch (err) {
       console.error('Error fetching notifications:', err);
     } finally {

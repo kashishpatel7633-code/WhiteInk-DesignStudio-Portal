@@ -4,9 +4,9 @@ import bcrypt from 'bcryptjs';
 
 export async function getSeedData() {
   const salt = await bcrypt.genSalt(10);
-  const adminPasswordHash = await bcrypt.hash('123456', salt);
-
-  const clientPasswordHash = await bcrypt.hash('123456', salt);
+  const superAdminPasswordHash = await bcrypt.hash('abhishek@128', salt);
+  const adminPasswordHash = await bcrypt.hash('Dev@966', salt);
+  const clientPasswordHash = await bcrypt.hash('Jiya@36032', salt);
 
   const clients = [
     {
@@ -25,9 +25,18 @@ export async function getSeedData() {
     {
       id: 'usr_superadmin_01',
       name: 'Super Admin',
-      email: 'superadmin@gmail.com',
-      passwordHash: adminPasswordHash,
+      email: 'abhishekwink128@gmail.com',
+      passwordHash: superAdminPasswordHash,
       role: 'SUPER_ADMIN' as Role,
+      clientId: null,
+      profileImage: null,
+    },
+    {
+      id: 'usr_1790827107485_6ecj',
+      name: 'Admin',
+      email: 'divyanshwids@gmail.com',
+      passwordHash: adminPasswordHash,
+      role: 'ADMIN' as Role,
       clientId: null,
       profileImage: null,
     },

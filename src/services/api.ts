@@ -212,7 +212,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  createClientWithLogin: (payload: { name: string; company: string; email: string; phone?: string; address?: string }) =>
+  createClientWithLogin: (payload: { name: string; company: string; email: string; phone?: string; address?: string; password?: string }) =>
     request<Client & { generatedPassword?: string; loginEmail?: string }>('/clients/with-login', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -251,6 +251,8 @@ export const api = {
     status?: ProjectStatus;
     priority?: ProjectPriority;
     memberIds?: string[];
+    handoverNote?: string;
+    driveUrl?: string;
   }) =>
     request<Project>('/projects', {
       method: 'POST',

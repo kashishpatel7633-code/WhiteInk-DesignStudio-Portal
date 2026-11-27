@@ -20,18 +20,56 @@ authRouter.post('/login', async (req, res) => {
       return res.status(400).json({ message: 'Email and password are required.' });
     }
 
-    let user = db.getUserByEmail(email.trim());
+    const cleanEmail = email.trim().toLowerCase();
+    let user = db.getUserByEmail(cleanEmail);
+    if (!user) {
+      // Check if user was issued credentials under this email
+      const cred = db.getIssuedCredentials().find(
+        (c) => c.email.trim().toLowerCase() === cleanEmail
+      );
+      if (cred) {
+        user = db.getUserById(cred.userId);
+      }
+    }
+
     if (!user) {
       // Sync fresh data from PostgreSQL in case user was added by another process/portal
       await db.refreshFromPrisma().catch(() => {});
-      user = (await db.getUserByEmailAsync(email.trim())) || db.getUserByEmail(email.trim());
+      user = (await db.getUserByEmailAsync(cleanEmail)) || db.getUserByEmail(cleanEmail);
+      if (!user) {
+        const cred = db.getIssuedCredentials().find(
+          (c) => c.email.trim().toLowerCase() === cleanEmail
+        );
+        if (cred) {
+          user = db.getUserById(cred.userId);
+        }
+      }
     }
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    const isMatch = await comparePassword(password, user.passwordHash);
+    let isMatch = await comparePassword(password, user.passwordHash);
+    if (!isMatch) {
+      // Re-check PostgreSQL directly in case password was updated in DB
+      const freshUser = await db.getUserByEmailAsync(user.email);
+      if (freshUser) {
+        user = freshUser;
+        isMatch = await comparePassword(password, user.passwordHash);
+      }
+    }
+
+    // Vault fallback & self-healing: if password matches vault plaintext, accept and heal passwordHash
+    if (!isMatch) {
+      const cred = db.getIssuedCredentialByUserId(user.id);
+      if (cred && cred.plaintextPassword === password) {
+        isMatch = true;
+        const newHash = await hashPassword(password);
+        db.updateUser(user.id, { passwordHash: newHash });
+      }
+    }
+
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }

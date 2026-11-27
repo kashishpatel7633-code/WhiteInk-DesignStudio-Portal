@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Play,
-  ArrowRight,
   Sparkles,
   RotateCw,
 } from 'lucide-react';
@@ -178,18 +177,6 @@ export const DashboardTodayTasksCard: React.FC<DashboardTodayTasksCardProps> = (
             })
           )}
         </div>
-      </div>
-
-      {/* Footer link to view all tasks */}
-      <div className="pt-2 border-t border-[#EDE7DD]">
-        <button
-          type="button"
-          onClick={() => onNavigate('/tasks')}
-          className="text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
-        >
-          <span>View all tasks</span>
-          <ArrowRight className="h-3.5 w-3.5 stroke-[2]" />
-        </button>
       </div>
 
       {/* Focus Timer Modal */}

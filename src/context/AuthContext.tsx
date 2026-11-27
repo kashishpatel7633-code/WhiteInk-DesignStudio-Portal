@@ -7,7 +7,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password?: string) => Promise<void>;
+  login: (email: string, password?: string, onAuthenticated?: () => void) => Promise<void>;
   requestAccess: (payload: { name: string; email: string; requestedRole: Role; companyName?: string }) => Promise<{ message: string }>;
   logout: () => void;
   quickSwitchAccount: (email: string, password?: string) => Promise<void>;
@@ -57,32 +57,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('pms:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = async (email: string, password?: string) => {
-    setIsLoading(true);
-    try {
-      let pwd = password;
-      if (!pwd) {
-        if (email.includes('alex') || email.includes('sarah') || email.includes('admin')) {
-          pwd = 'Admin@123';
-        } else if (email.includes('jonathan') || email.includes('client') || email.includes('acme')) {
-          pwd = 'Client@123';
-        } else {
-          pwd = 'User@123';
-        }
+  const login = async (email: string, password?: string, onAuthenticated?: () => void) => {
+    let pwd = password;
+    if (!pwd) {
+      if (email.includes('alex') || email.includes('sarah') || email.includes('admin')) {
+        pwd = 'Admin@123';
+      } else if (email.includes('jonathan') || email.includes('client') || email.includes('acme')) {
+        pwd = 'Client@123';
+      } else {
+        pwd = 'User@123';
       }
-      const response = await api.login({ email, password: pwd });
-      api.setAuthToken(response.token);
-      setToken(response.token);
-      setUser({
-        ...response.user,
-        mustChangePassword: response.user.mustChangePassword ?? (response as any).mustChangePassword ?? false,
-      });
-
-      // Request notification permission and register user's FCM token
-      initAndRegisterFcmToken().catch((e) => console.info('[FCM] Token registration:', e?.message || e));
-    } finally {
-      setIsLoading(false);
     }
+    const response = await api.login({ email, password: pwd });
+    api.setAuthToken(response.token);
+    setToken(response.token);
+
+    // Request notification permission and register user's FCM token
+    initAndRegisterFcmToken().catch((e) => console.info('[FCM] Token registration:', e?.message || e));
+
+    if (onAuthenticated) {
+      onAuthenticated();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    setUser({
+      ...response.user,
+      mustChangePassword: response.user.mustChangePassword ?? (response as any).mustChangePassword ?? false,
+    });
   };
 
   const requestAccess = async (payload: { name: string; email: string; requestedRole: Role; companyName?: string }) => {

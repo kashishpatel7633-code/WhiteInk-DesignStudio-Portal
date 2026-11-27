@@ -52,7 +52,7 @@ export const Modal: React.FC<ModalProps> = ({
   }[maxWidth];
 
   return createPortal(
-    <div className="fixed inset-0 z-9999 flex items-center justify-center p-3 sm:p-4 md:p-6">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
       {/* Backdrop with rich blur */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-[6px] transition-opacity animate-fadeIn"
@@ -61,7 +61,7 @@ export const Modal: React.FC<ModalProps> = ({
 
       {/* Modal Card - strictly bounded inside viewport */}
       <div
-        className={`relative z-10 w-full ${maxWidthClass} max-h-[85vh] bg-white rounded-2xl shadow-2xl border border-[#EDE7DD] flex flex-col overflow-hidden animate-gold-fade-in`}
+        className={`relative z-10 w-full ${maxWidthClass} max-h-[92vh] sm:max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-[#EDE7DD] flex flex-col overflow-hidden animate-gold-fade-in my-auto`}
       >
         {/* Fixed Header */}
         {title ? (
@@ -89,7 +89,7 @@ export const Modal: React.FC<ModalProps> = ({
         )}
 
         {/* Scrollable Body - min-h-0 forces overflow inside flexbox */}
-        <div className="px-5 sm:px-6 py-4 overflow-y-auto min-h-0 flex-1 overscroll-contain">
+        <div className="px-5 sm:px-6 py-4 overflow-y-auto min-h-0 flex-1 overscroll-contain pb-6">
           {children}
         </div>
 

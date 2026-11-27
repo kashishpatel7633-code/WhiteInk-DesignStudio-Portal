@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Attendance, Break } from '../../types';
 import { api } from '../../services/api';
+import { soundAlerts } from '../../utils/soundAlerts';
 import { AttendanceStatusBadge } from './AttendanceStatusBadge';
 import { Periodic15MinAlarm } from './Periodic15MinAlarm';
 import { EodReportModal } from './EodReportModal';
@@ -328,6 +330,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.startBreak({ breakType });
+      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to start break.');
@@ -341,6 +344,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.endBreak();
+      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to end break.');
@@ -351,12 +355,17 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
 
   const handleStartOvertime = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedReason = overtimeReason.trim();
+    if (!trimmedReason) {
+      setActionError('Please enter a note / reason for your overtime work.');
+      return;
+    }
     setIsProcessing(true);
     setActionError(null);
     try {
       const selectedTask = userTasks.find((t) => t.id === overtimeTaskId);
       await api.startOvertime({
-        reason: overtimeReason.trim() || 'Work from home / Late night work',
+        reason: trimmedReason,
         taskId: overtimeTaskId || undefined,
         taskTitle: selectedTask?.title || undefined,
       });
@@ -373,11 +382,16 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
 
   const handleEndOvertime = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedReason = overtimeReason.trim();
+    if (!trimmedReason) {
+      setActionError('Please enter a note / work summary before finishing overtime.');
+      return;
+    }
     setIsProcessing(true);
     setActionError(null);
     try {
       await api.endOvertime({
-        reason: overtimeReason.trim() || undefined,
+        reason: trimmedReason,
       });
       setShowEndOvertimeModal(false);
       setOvertimeReason('');
@@ -903,434 +917,454 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
       </div>
 
       {/* Clock In Reason Modal (Late or Early) */}
-      {showClockInReasonModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-gold-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4">
-            <div className="flex items-center gap-3 text-[#BA954F]">
-              <div className="p-2.5 bg-[#FAF4EC] rounded-xl">
-                <Clock className="h-6 w-6 text-[#BA954F]" />
+      {showClockInReasonModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3 text-[#BA954F]">
+                <div className="p-2.5 bg-[#FAF4EC] rounded-xl">
+                  <Clock className="h-6 w-6 text-[#BA954F]" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-neutral-900">{clockInReasonTitle}</h3>
+                  <p className="text-xs text-neutral-500 font-medium">Regular Office Start: {officeStartTime} AM</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-serif text-lg font-bold text-neutral-900">{clockInReasonTitle}</h3>
-                <p className="text-xs text-neutral-500 font-medium">Regular Office Start: {officeStartTime} AM</p>
+
+              <div className="p-3 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl text-xs text-neutral-700 font-medium">
+                Please enter a brief remark/reason for your {clockInReasonTitle.toLowerCase()} to submit to Admin.
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-neutral-700">
+                  Reason / Remark <span className="text-[#9E2A2B]">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={clockInReason}
+                  onChange={(e) => setClockInReason(e.target.value)}
+                  placeholder="e.g., Heavy traffic delay, Metro delay, early client call..."
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#EDE7DD] bg-[#FAF7F2]/40 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none font-medium"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowClockInReasonModal(false);
+                    setClockInReason('');
+                  }}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => executeClockIn(clockInReason)}
+                  disabled={isProcessing || !clockInReason.trim()}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] disabled:opacity-40 rounded-xl transition-colors cursor-pointer shadow-xs btn-hover-lift"
+                >
+                  {isProcessing ? 'Clocking In...' : 'Submit & Clock In'}
+                </button>
               </div>
             </div>
-
-            <div className="p-3 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl text-xs text-neutral-700 font-medium">
-              Please enter a brief remark/reason for your {clockInReasonTitle.toLowerCase()} to submit to Admin.
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-neutral-700">
-                Reason / Remark <span className="text-[#9E2A2B]">*</span>
-              </label>
-              <textarea
-                rows={3}
-                value={clockInReason}
-                onChange={(e) => setClockInReason(e.target.value)}
-                placeholder="e.g., Heavy traffic delay, Metro delay, early client call..."
-                className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#EDE7DD] bg-[#FAF7F2]/40 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none font-medium"
-                required
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowClockInReasonModal(false);
-                  setClockInReason('');
-                }}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => executeClockIn(clockInReason)}
-                disabled={isProcessing || !clockInReason.trim()}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] disabled:opacity-40 rounded-xl transition-colors cursor-pointer shadow-xs btn-hover-lift"
-              >
-                {isProcessing ? 'Clocking In...' : 'Submit & Clock In'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Normal Clock Out Confirmation Modal */}
-      {showClockOutModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4">
-            <div className="flex items-center gap-3 text-[#9E2A2B]">
-              <div className="p-2.5 bg-[#FDF0ED] rounded-xl">
-                <AlertTriangle className="h-6 w-6" />
-              </div>
-              <h3 className="font-serif text-lg font-bold text-neutral-900">Confirm Clock Out</h3>
-            </div>
-            <p className="text-sm text-neutral-600 leading-relaxed">
-              Are you sure you want to clock out for today? This will finalize your shift record with{' '}
-              <strong className="font-bold text-neutral-900">
-                {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
-              </strong>{' '}
-              of effective working hours.
-            </p>
-
-            <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-              <label htmlFor="normal-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
-                Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-              </label>
-              <p className="text-[11px] text-neutral-500">
-                Kal ka planned task daalna zaroori hai. Auto-reminder notification will be scheduled for tomorrow.
-              </p>
-              <input
-                id="normal-clockout-tomorrow-task"
-                type="text"
-                required
-                value={tomorrowTask}
-                onChange={(e) => setTomorrowTask(e.target.value)}
-                placeholder="e.g., Finalize floor plan CAD, review client comments..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowClockOutModal(false);
-                  setTomorrowTask('');
-                }}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleClockOut}
-                disabled={isProcessing || !tomorrowTask.trim()}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
-              >
-                {isProcessing ? 'Processing...' : 'Yes, Clock Out'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Early / Late Clock Out Reason Modal */}
-      {showEarlyClockOutModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4">
-            <div className="flex items-center gap-3 text-[#B45309]">
-              <div className="p-2.5 bg-[#FDF6E9] rounded-xl">
-                <AlertTriangle className="h-6 w-6 text-[#B45309]" />
-              </div>
-              <div>
-                <h3 className="font-serif text-lg font-bold text-neutral-900">{clockOutReasonTitle}</h3>
-                <p className="text-xs text-neutral-500 font-medium">Scheduled Shift End: {officeEndTime}</p>
-              </div>
-            </div>
-
-            <div className="p-3 bg-[#FDF6E9] border border-[#F9E2AF] rounded-xl text-xs text-amber-900 font-medium">
-              You are clocking out outside your regular 6:00 PM shift time. Please provide a reason.
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="early-clockout-reason-input" className="block text-xs font-semibold text-neutral-700">
-                Reason for Clock Out <span className="text-[#9E2A2B]">*</span>
-              </label>
-              <textarea
-                id="early-clockout-reason-input"
-                rows={2}
-                value={earlyReason}
-                onChange={(e) => setEarlyReason(e.target.value)}
-                placeholder="e.g., Doctor appointment, emergency personal work, approved early leave, overtime completed..."
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-[#FAF7F2]/40 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none font-medium"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-              <label htmlFor="early-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
-                Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-              </label>
-              <p className="text-[11px] text-neutral-500">
-                Kal ka task daalna zaroori hai to complete exit. A reminder notification will be sent.
-              </p>
-              <input
-                id="early-clockout-tomorrow-task"
-                type="text"
-                required
-                value={tomorrowTask}
-                onChange={(e) => setTomorrowTask(e.target.value)}
-                placeholder="e.g., Complete material schedule and 3D elevation renders..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEarlyClockOutModal(false);
-                  setEarlyReason('');
-                  setTomorrowTask('');
-                  setActionError(null);
-                }}
-                disabled={isProcessing}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                id="btn-confirm-early-clockout"
-                onClick={() => handleEarlyClockOut()}
-                disabled={isProcessing || !earlyReason.trim() || !tomorrowTask.trim()}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shadow-xs"
-              >
-                {isProcessing ? 'Processing...' : 'Confirm Clock Out'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* START OVERTIME MODAL */}
-      {showStartOvertimeModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
-                <Moon className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-serif text-base font-bold text-neutral-900">
-                  Start Overtime / WFH Session
-                </h3>
-                <p className="text-xs text-neutral-500">
-                  Track extra evening or late night work from home
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  What are you working on? <span className="text-neutral-400 font-normal">(Optional note)</span>
-                </label>
-                <input
-                  type="text"
-                  value={overtimeReason}
-                  onChange={(e) => setOvertimeReason(e.target.value)}
-                  placeholder="e.g., Client revision, urgent 3D elevation renders..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                />
-              </div>
-
-              {userTasks.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Link with Active Task <span className="text-neutral-400 font-normal">(Optional)</span>
-                  </label>
-                  <select
-                    value={overtimeTaskId}
-                    onChange={(e) => setOvertimeTaskId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                  >
-                    <option value="">-- No specific task (General Overtime) --</option>
-                    {userTasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
+      {showClockOutModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3 text-[#9E2A2B]">
+                <div className="p-2.5 bg-[#FDF0ED] rounded-xl">
+                  <AlertTriangle className="h-6 w-6" />
                 </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowStartOvertimeModal(false);
-                  setOvertimeReason('');
-                  setOvertimeTaskId('');
-                }}
-                disabled={isProcessing}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStartOvertime()}
-                disabled={isProcessing}
-                className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>{isProcessing ? 'Starting...' : 'Start Session'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* END OVERTIME MODAL */}
-      {showEndOvertimeModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
-                <StopCircle className="h-5 w-5" />
+                <h3 className="font-serif text-lg font-bold text-neutral-900">Confirm Clock Out</h3>
               </div>
-              <div>
-                <h3 className="font-serif text-base font-bold text-neutral-900">
-                  End Overtime Session
-                </h3>
-                <p className="text-xs text-neutral-500">
-                  Session duration: {formatHMS(activeOvertimeSec)}
-                </p>
-              </div>
-            </div>
+              <p className="text-sm text-neutral-600 leading-relaxed">
+                Are you sure you want to clock out for today? This will finalize your shift record with{' '}
+                <strong className="font-bold text-neutral-900">
+                  {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
+                </strong>{' '}
+                of effective working hours.
+              </p>
 
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Work Summary / Accomplished <span className="text-neutral-400 font-normal">(Optional)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={overtimeReason}
-                onChange={(e) => setOvertimeReason(e.target.value)}
-                placeholder="e.g., Completed all pending floor plan revisions..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => setShowEndOvertimeModal(false)}
-                disabled={isProcessing}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
-              >
-                Keep Working
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEndOvertime()}
-                disabled={isProcessing}
-                className="px-5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{isProcessing ? 'Saving...' : 'Finish Overtime'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* LOG PAST / MANUAL OVERTIME MODAL */}
-      {showManualOvertimeModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
-                <PlusCircle className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-serif text-base font-bold text-neutral-900">
-                  Log Past Overtime Hours
-                </h3>
-                <p className="text-xs text-neutral-500">
-                  Did you work offline or forget to start the live timer?
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Duration (in Minutes) <span className="text-[#9E2A2B]">*</span>
+              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
+                <label htmlFor="normal-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
+                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
                 </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="5"
-                    step="5"
-                    value={manualDuration}
-                    onChange={(e) => setManualDuration(e.target.value)}
-                    placeholder="e.g. 60 or 90"
-                    className="w-32 px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                  />
-                  <span className="text-xs text-neutral-500">
-                    minutes ({Math.floor((Number(manualDuration) || 0) / 60)}h {(Number(manualDuration) || 0) % 60}m)
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Reason / Work Description <span className="text-[#9E2A2B]">*</span>
-                </label>
+                <p className="text-[11px] text-neutral-500">
+                  Kal ka planned task daalna zaroori hai. Auto-reminder notification will be scheduled for tomorrow.
+                </p>
                 <input
+                  id="normal-clockout-tomorrow-task"
                   type="text"
                   required
-                  value={manualReason}
-                  onChange={(e) => setManualReason(e.target.value)}
-                  placeholder="e.g., Client requested urgent revisions at 11 PM"
+                  value={tomorrowTask}
+                  onChange={(e) => setTomorrowTask(e.target.value)}
+                  placeholder="e.g., Finalize floor plan CAD, review client comments..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
                 />
               </div>
 
-              {userTasks.length > 0 && (
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowClockOutModal(false);
+                    setTomorrowTask('');
+                  }}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClockOut}
+                  disabled={isProcessing || !tomorrowTask.trim()}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                >
+                  {isProcessing ? 'Processing...' : 'Yes, Clock Out'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Early / Late Clock Out Reason Modal */}
+      {showEarlyClockOutModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3 text-[#B45309]">
+                <div className="p-2.5 bg-[#FDF6E9] rounded-xl">
+                  <AlertTriangle className="h-6 w-6 text-[#B45309]" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-neutral-900">{clockOutReasonTitle}</h3>
+                  <p className="text-xs text-neutral-500 font-medium">Scheduled Shift End: {officeEndTime}</p>
+                </div>
+              </div>
+
+              <div className="p-3 bg-[#FDF6E9] border border-[#F9E2AF] rounded-xl text-xs text-amber-900 font-medium">
+                You are clocking out outside your regular 6:00 PM shift time. Please provide a reason.
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="early-clockout-reason-input" className="block text-xs font-semibold text-neutral-700">
+                  Reason for Clock Out <span className="text-[#9E2A2B]">*</span>
+                </label>
+                <textarea
+                  id="early-clockout-reason-input"
+                  rows={2}
+                  value={earlyReason}
+                  onChange={(e) => setEarlyReason(e.target.value)}
+                  placeholder="e.g., Doctor appointment, emergency personal work, approved early leave, overtime completed..."
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-[#FAF7F2]/40 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none font-medium"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
+                <label htmlFor="early-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
+                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
+                </label>
+                <p className="text-[11px] text-neutral-500">
+                  Kal ka task daalna zaroori hai to complete exit. A reminder notification will be sent.
+                </p>
+                <input
+                  id="early-clockout-tomorrow-task"
+                  type="text"
+                  required
+                  value={tomorrowTask}
+                  onChange={(e) => setTomorrowTask(e.target.value)}
+                  placeholder="e.g., Complete material schedule and 3D elevation renders..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEarlyClockOutModal(false);
+                    setEarlyReason('');
+                    setTomorrowTask('');
+                    setActionError(null);
+                  }}
+                  disabled={isProcessing}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  id="btn-confirm-early-clockout"
+                  onClick={() => handleEarlyClockOut()}
+                  disabled={isProcessing || !earlyReason.trim() || !tomorrowTask.trim()}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shadow-xs"
+                >
+                  {isProcessing ? 'Processing...' : 'Confirm Clock Out'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* START OVERTIME MODAL */}
+      {showStartOvertimeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
+                  <Moon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-base font-bold text-neutral-900">
+                    Start Overtime / WFH Session
+                  </h3>
+                  <p className="text-xs text-neutral-500">
+                    Track extra evening or late night work from home
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Related Task <span className="text-neutral-400 font-normal">(Optional)</span>
+                    What are you working on? <span className="text-[#9E2A2B]">*</span>
                   </label>
-                  <select
-                    value={manualTaskId}
-                    onChange={(e) => setManualTaskId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                  >
-                    <option value="">-- No specific task --</option>
-                    {userTasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    required
+                    value={overtimeReason}
+                    onChange={(e) => setOvertimeReason(e.target.value)}
+                    placeholder="e.g., Client revision, urgent 3D elevation renders..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                  />
                 </div>
-              )}
-            </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowManualOvertimeModal(false);
-                  setManualReason('');
-                  setManualTaskId('');
-                }}
-                disabled={isProcessing}
-                className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleManualOvertime()}
-                disabled={isProcessing || !manualReason.trim() || !Number(manualDuration)}
-                className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{isProcessing ? 'Logging...' : 'Save Overtime'}</span>
-              </button>
+                {userTasks.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                      Link with Active Task <span className="text-neutral-400 font-normal">(Optional)</span>
+                    </label>
+                    <select
+                      value={overtimeTaskId}
+                      onChange={(e) => setOvertimeTaskId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                    >
+                      <option value="">-- No specific task (General Overtime) --</option>
+                      {userTasks.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowStartOvertimeModal(false);
+                    setOvertimeReason('');
+                    setOvertimeTaskId('');
+                  }}
+                  disabled={isProcessing}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartOvertime()}
+                  disabled={isProcessing || !overtimeReason.trim()}
+                  className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>{isProcessing ? 'Starting...' : 'Start Session'}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
+
+      {/* END OVERTIME MODAL */}
+      {showEndOvertimeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
+                  <StopCircle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-base font-bold text-neutral-900">
+                    End Overtime Session
+                  </h3>
+                  <p className="text-xs text-neutral-500">
+                    Session duration: {formatHMS(activeOvertimeSec)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Work Summary / Accomplished <span className="text-[#9E2A2B]">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={overtimeReason}
+                  onChange={(e) => setOvertimeReason(e.target.value)}
+                  placeholder="e.g., Completed all pending floor plan revisions..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => setShowEndOvertimeModal(false)}
+                  disabled={isProcessing}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                >
+                  Keep Working
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEndOvertime()}
+                  disabled={isProcessing || !overtimeReason.trim()}
+                  className="px-5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>{isProcessing ? 'Saving...' : 'Finish Overtime'}</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* LOG PAST / MANUAL OVERTIME MODAL */}
+      {showManualOvertimeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-2xl max-w-md w-full p-6 space-y-4 animate-gold-fade-in">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl">
+                  <PlusCircle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-base font-bold text-neutral-900">
+                    Log Past Overtime Hours
+                  </h3>
+                  <p className="text-xs text-neutral-500">
+                    Did you work offline or forget to start the live timer?
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    Duration (in Minutes) <span className="text-[#9E2A2B]">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="5"
+                      step="5"
+                      value={manualDuration}
+                      onChange={(e) => setManualDuration(e.target.value)}
+                      placeholder="e.g. 60 or 90"
+                      className="w-32 px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                    />
+                    <span className="text-xs text-neutral-500">
+                      minutes ({Math.floor((Number(manualDuration) || 0) / 60)}h {(Number(manualDuration) || 0) % 60}m)
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    Reason / Work Description <span className="text-[#9E2A2B]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={manualReason}
+                    onChange={(e) => setManualReason(e.target.value)}
+                    placeholder="e.g., Client requested urgent revisions at 11 PM"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                  />
+                </div>
+
+                {userTasks.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                      Related Task <span className="text-neutral-400 font-normal">(Optional)</span>
+                    </label>
+                    <select
+                      value={manualTaskId}
+                      onChange={(e) => setManualTaskId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
+                    >
+                      <option value="">-- No specific task --</option>
+                      {userTasks.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EDE7DD]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowManualOvertimeModal(false);
+                    setManualReason('');
+                    setManualTaskId('');
+                  }}
+                  disabled={isProcessing}
+                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleManualOvertime()}
+                  disabled={isProcessing || !manualReason.trim() || !Number(manualDuration)}
+                  className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>{isProcessing ? 'Logging...' : 'Save Overtime'}</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* EOD Report Modal (auto-opens on clock-out or when user clicks View/Edit) */}
       <EodReportModal

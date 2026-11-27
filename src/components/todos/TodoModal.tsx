@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { normalizeDateToDayEnd } from '@shared';
+import { useAuth } from '../../context/AuthContext';
 
 interface TodoDraft {
   id: string;
@@ -34,6 +35,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   todo,
   internalMembers,
 }) => {
+  const { user: currentUser } = useAuth();
+  const isTeamMember = currentUser?.role === 'TEAM_MEMBER';
   const isEditing = Boolean(todo);
 
   // Single todo state (used when isEditing = true)
@@ -49,9 +52,14 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const eligibleAssignees = internalMembers.filter(
-    (u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' || u.role === 'TEAM_MEMBER'
-  );
+  // Filter assignees: Team members cannot assign to Admin or Super Admin
+  const eligibleAssignees = internalMembers.filter((u) => {
+    if (u.role !== 'SUPER_ADMIN' && u.role !== 'ADMIN' && u.role !== 'TEAM_MEMBER') return false;
+    if (isTeamMember && (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN')) return false;
+    return true;
+  });
+
+  const otherEligibleAssignees = eligibleAssignees.filter((u) => u.id !== currentUser?.id);
 
   const createEmptyDraft = (): TodoDraft => ({
     id: `draft_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -287,8 +295,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   onChange={(e) => setAssignedToId(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#BA954F] font-medium text-neutral-900 cursor-pointer"
                 >
-                  <option value="">Personal only (Myself)</option>
-                  {eligibleAssignees.map((u) => (
+                  <option value="">Assign to Myself</option>
+                  {otherEligibleAssignees.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name} ({u.role.replace('_', ' ')})
                     </option>
@@ -427,8 +435,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
           </div>
         )}
 
-        {/* Actions */}
-        <div className="flex items-center justify-between pt-4 border-t border-[#EDE7DD]">
+        {/* Actions - sticky so it never cuts off */}
+        <div className="sticky bottom-0 bg-[#FAF7F2] -mx-5 -mb-4 sm:-mx-6 px-5 sm:px-6 py-3 border-t border-[#EDE7DD] mt-4 z-10 shadow-xs flex items-center justify-between">
           <div>
             {!isEditing && todoDrafts.length > 1 && (
               <span className="text-xs font-bold text-neutral-700 bg-[#FAF7F2] border border-[#EDE7DD] px-2.5 py-1 rounded-lg">

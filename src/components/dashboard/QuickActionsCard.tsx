@@ -3,6 +3,7 @@ import { Attendance, Break } from '../../types';
 import { api } from '../../services/api';
 import { useTimer } from '../../context/TimerContext';
 import { triggerLocalNotification, requestPushPermission } from '../../utils/pushNotifications';
+import { soundAlerts } from '../../utils/soundAlerts';
 import {
   CheckSquare,
   Check,
@@ -173,9 +174,11 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     try {
       if (isOnBreak) {
         await api.endBreak();
+        soundAlerts.playSiren(2.5);
         showToast('Resumed from break.');
       } else {
         await api.startBreak();
+        soundAlerts.playSiren(2.5);
         showToast('Lunch break recorded.');
       }
       onAttendanceChange();

@@ -137,6 +137,17 @@ export const TasksPage: React.FC<TasksPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {!isClient && (
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-gold-50 text-black border border-gold-300 hover:border-gold-500 text-xs font-bold rounded-xl shadow-2xs transition-all shrink-0 cursor-pointer"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-gold-700" />
+              Import from Sheet
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => { setEditingTask(null); setIsModalOpen(true); }}
@@ -393,6 +404,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({
       <TaskModal
         isOpen={isModalOpen}
         onClose={() => { setIsModalOpen(false); setEditingTask(null); }}
+        onOpenImport={() => setIsImportModalOpen(true)}
         task={editingTask}
         projects={projects}
         users={users}

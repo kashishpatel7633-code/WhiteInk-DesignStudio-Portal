@@ -14,6 +14,7 @@ import { ClientTaskDetailModal } from '../components/tasks/ClientTaskDetailModal
 import { DeadlineCountdownBadge } from '../components/tasks/DeadlineCountdownBadge';
 import { TaskFocusTimerModal } from '../components/tasks/TaskFocusTimerModal';
 import { TaskOverdueReasonModal } from '../components/tasks/TaskOverdueReasonModal';
+import { isTaskOrProjectOverdue } from '@shared';
 import {
   CheckSquare,
   Search,
@@ -62,6 +63,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({
   const [isOverdueModalOpen, setIsOverdueModalOpen] = useState(false);
 
   const isClient = user?.role === 'CLIENT' || user?.role === 'CLIENT_ADMIN';
+  const isSuperAdminOrAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
   const canManage = !isClient;
 
   const loadData = useCallback(async () => {
@@ -89,6 +91,13 @@ export const TasksPage: React.FC<TasksPageProps> = ({
 
   useEffect(() => {
     loadData();
+    const handleDataUpdated = () => {
+      loadData();
+    };
+    window.addEventListener('portal:data-updated', handleDataUpdated);
+    return () => {
+      window.removeEventListener('portal:data-updated', handleDataUpdated);
+    };
   }, [loadData]);
 
   const handleQuickStatusChange = async (taskId: string, newStatus: TaskStatus) => {
@@ -128,17 +137,17 @@ export const TasksPage: React.FC<TasksPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {canManage && (
+          {!isClient && (
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-[#FAF7F2] text-[#443B30] text-xs font-semibold rounded-xl border border-[#DFD5C6] transition-colors shrink-0 cursor-pointer shadow-2xs"
-              title="Bulk import tasks from Excel file (.xlsx, .xls)"
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-gold-50 text-black border border-gold-300 hover:border-gold-500 text-xs font-bold rounded-xl shadow-2xs transition-all shrink-0 cursor-pointer"
             >
-              <FileSpreadsheet className="h-4 w-4 text-[#BA954F]" />
-              Import from Excel
+              <FileSpreadsheet className="h-4 w-4 text-gold-700" />
+              Import from Sheet
             </button>
           )}
+
           <button
             type="button"
             onClick={() => { setEditingTask(null); setIsModalOpen(true); }}
@@ -211,8 +220,6 @@ export const TasksPage: React.FC<TasksPageProps> = ({
           title="No tasks found"
           description="There are no tasks matching your filters. Create a new task to assign work."
           icon={CheckSquare}
-          actionLabel={canManage ? 'Create New Task' : undefined}
-          onAction={() => { setEditingTask(null); setIsModalOpen(true); }}
         />
       ) : (
         <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-xs divide-y divide-[#F5EFE6] overflow-hidden">
@@ -220,7 +227,15 @@ export const TasksPage: React.FC<TasksPageProps> = ({
             <div
               key={task.id}
               className="p-4 sm:p-5 hover:bg-[#FAF7F2] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer group"
-              onClick={() => onNavigate ? onNavigate(`/tasks/${task.id}`) : setViewingTask(task)}
+              onClick={() => {
+                if (user?.role === 'SUPER_ADMIN') {
+                  setViewingTask(task);
+                } else if (onNavigate) {
+                  onNavigate(`/tasks/${task.id}`);
+                } else {
+                  setViewingTask(task);
+                }
+              }}
             >
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -261,9 +276,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({
 
               <div className="flex items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#EDE7DD]">
                 {/* Overdue delay button for team member */}
-                {task.dueDate &&
-                  new Date(task.dueDate).getTime() < Date.now() &&
-                  task.status !== 'COMPLETED' &&
+                {isTaskOrProjectOverdue(task.dueDate, task.status) &&
                   user?.role === 'TEAM_MEMBER' && (
                     <button
                       type="button"
@@ -391,6 +404,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({
       <TaskModal
         isOpen={isModalOpen}
         onClose={() => { setIsModalOpen(false); setEditingTask(null); }}
+        onOpenImport={() => setIsImportModalOpen(true)}
         task={editingTask}
         projects={projects}
         users={users}

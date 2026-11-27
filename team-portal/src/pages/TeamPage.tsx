@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Modal } from '../components/common/Modal';
 import { useAuth } from '../context/AuthContext';
 import { User, Role } from '../types';
 import { api } from '../services/api';
@@ -95,6 +96,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
   };
 
   const filteredMembers = teamWorkload.filter((m) => {
+    if (m.user.role === 'CLIENT' || (m.user.role as string) === 'CLIENT_ADMIN') return false;
     const matchesSearch =
       m.user.name.toLowerCase().includes(search.toLowerCase()) ||
       m.user.email.toLowerCase().includes(search.toLowerCase());
@@ -220,8 +222,6 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredMembers.map((m) => {
-            const isHeavy = m.activeTasksCount >= 5;
-
             return (
               <div
                 key={m.user.id}
@@ -282,27 +282,6 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
                     </div>
                   </div>
                 </div>
-
-                {/* Card Footer */}
-                <div className="pt-3 border-t border-gold-100 flex items-center justify-between">
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      isHeavy
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-gold-100 text-black border border-gold-300'
-                    }`}
-                  >
-                    {isHeavy ? 'High Load' : 'Available Capacity'}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate && onNavigate(`/tasks?assignedTo=${m.user.id}`)}
-                    className="text-xs font-bold text-gold-700 hover:text-gold-900 flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    View Tasks <ChevronRight className="h-3 w-3" />
-                  </button>
-                </div>
               </div>
             );
           })}
@@ -310,30 +289,18 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
       )}
 
       {/* Add Member Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-card rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gold-300 space-y-4">
-            <div className="flex items-center justify-between border-b border-gold-200 pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-heading flex items-center gap-2">
-                  <Users className="h-5 w-5 text-gold-600" />
-                  {role === 'SUPER_ADMIN' ? 'Add Admin' : 'Add Team Member'}
-                </h2>
-                <p className="text-xs text-gold-700 mt-0.5">
-                  {role === 'SUPER_ADMIN'
-                    ? 'Create the system Admin account (Limit: strictly 1 Admin in portal).'
-                    : 'Create a new team member account.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1 text-black/50 hover:text-black rounded-lg cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        title={role === 'SUPER_ADMIN' ? 'Add Admin' : 'Add Team Member'}
+        subtitle={
+          role === 'SUPER_ADMIN'
+            ? 'Create the system Admin account (Limit: strictly 1 Admin in portal).'
+            : 'Create a new team member account.'
+        }
+        maxWidth="md"
+      >
+        <div className="space-y-4">
             {addError && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-lg">
                 {addError}
@@ -427,9 +394,8 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

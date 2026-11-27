@@ -30,87 +30,9 @@ export const AttendanceOverviewChart: React.FC<AttendanceOverviewChartProps> = (
   );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Today's Rate & Status Breakdown Card */}
-      <div className="bg-white rounded-2xl border border-[#EDE7DD] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] space-y-5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-serif text-base font-bold text-neutral-900 flex items-center gap-2">
-            <Activity className="h-4 w-4 text-[#BA954F]" />
-            Today's Turnout Rate
-          </h3>
-          <span className="text-xs font-semibold px-3 py-0.5 rounded-full bg-[#FAF7F2] text-[#BA954F] border border-[#EDE7DD]">
-            {presentPct}% Present
-          </span>
-        </div>
-
-        {/* Progress Bar Breakdown */}
-        <div className="space-y-3">
-          <div className="h-3.5 w-full bg-[#FAF7F2] rounded-full overflow-hidden flex border border-[#EDE7DD]">
-            <div
-              style={{ width: `${presentPct}%` }}
-              className="bg-[#2D6A4F] h-full transition-all duration-500"
-              title={`Present: ${stats.presentToday}`}
-            />
-            <div
-              style={{ width: `${latePct}%` }}
-              className="bg-[#B45309] h-full transition-all duration-500"
-              title={`Late: ${stats.lateToday}`}
-            />
-            <div
-              style={{ width: `${onLeavePct}%` }}
-              className="bg-[#94A3B8] h-full transition-all duration-500"
-              title={`On Leave: ${stats.onLeaveToday}`}
-            />
-            <div
-              style={{ width: `${absentPct}%` }}
-              className="bg-[#9E2A2B] h-full transition-all duration-500"
-              title={`Absent: ${stats.absentToday}`}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#EBF3ED] border border-[#D1E7D8]">
-              <span className="flex items-center gap-1.5 text-[#2D6A4F] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#2D6A4F]" /> Present
-              </span>
-              <span className="font-bold text-[#2D6A4F]">{stats.presentToday}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FDF6E9] border border-[#F9E2AF]">
-              <span className="flex items-center gap-1.5 text-[#B45309] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#B45309]" /> Late
-              </span>
-              <span className="font-bold text-[#B45309]">{stats.lateToday}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0]">
-              <span className="flex items-center gap-1.5 text-[#475569] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#64748B]" /> On Leave
-              </span>
-              <span className="font-bold text-[#475569]">{stats.onLeaveToday}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FDF0ED] border border-[#F5D0C5]">
-              <span className="flex items-center gap-1.5 text-[#9E2A2B] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#9E2A2B]" /> Absent
-              </span>
-              <span className="font-bold text-[#9E2A2B]">{stats.absentToday}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Avg Working Hours */}
-        <div className="p-3.5 bg-[#FAF7F2] rounded-xl border border-[#EDE7DD] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-[#BA954F]" />
-            <span className="text-neutral-600 font-medium">Avg Effective Work Duration:</span>
-          </div>
-          <span className="font-bold font-serif text-neutral-900">{stats.avgWorkingHours} hrs / day</span>
-        </div>
-      </div>
-
+    <div className="w-full">
       {/* 30-Day Attendance Trend Chart */}
-      <div className="lg:col-span-2 bg-white rounded-2xl border border-[#EDE7DD] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
+      <div className="w-full bg-white rounded-2xl border border-[#EDE7DD] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="font-serif text-base font-bold text-neutral-900 flex items-center gap-2">
@@ -134,9 +56,9 @@ export const AttendanceOverviewChart: React.FC<AttendanceOverviewChartProps> = (
           </div>
         </div>
 
-        {/* Bar Chart Visualization with horizontal scroll */}
-        <div className="pt-4 pb-1 overflow-x-auto custom-scrollbar">
-          <div className="h-44 flex items-end justify-between gap-1.5 min-w-[720px] px-1">
+        {/* Bar Chart Visualization with horizontal scroll - pt-16 ensures tooltip is never clipped at the top */}
+        <div className="pt-16 pb-2 overflow-x-auto custom-scrollbar relative">
+          <div className="h-44 flex items-end justify-between gap-1.5 min-w-[720px] px-2">
             {stats.weeklyTrend.map((item, idx) => {
               const presentHeight = Math.round((item.present / maxWeeklyAttendance) * 100);
               const lateHeight = Math.round((item.late / maxWeeklyAttendance) * 100);
@@ -146,15 +68,31 @@ export const AttendanceOverviewChart: React.FC<AttendanceOverviewChartProps> = (
               const dayNum = dateParts[2] || '';
               const monthNum = dateParts[1] || '';
 
+              // Tooltip horizontal alignment to prevent clipping on edges
+              const tooltipAlignClass =
+                idx < 3
+                  ? 'left-0'
+                  : idx >= stats.weeklyTrend.length - 3
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2';
+
               return (
                 <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 group relative min-w-[18px]">
-                  {/* Tooltip on hover */}
-                  <div className="absolute -top-12 bg-neutral-900 text-white text-[10px] font-medium px-2.5 py-1.5 rounded-lg shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-20 border border-neutral-700">
-                    <span className="font-bold text-[#BA954F]">{item.date} ({item.day})</span>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span>✓ {item.present} Present</span>
-                      {item.late > 0 && <span className="text-amber-400">· {item.late} Late</span>}
-                      {item.absent > 0 && <span className="text-rose-400">· {item.absent} Absent</span>}
+                  {/* Tooltip on hover - Fully visible with ample headroom and clean formatting */}
+                  <div
+                    className={`absolute -top-14 ${tooltipAlignClass} bg-neutral-900/95 backdrop-blur-xs text-white text-[10px] font-medium px-3 py-2 rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none whitespace-nowrap z-30 border border-neutral-700/80`}
+                  >
+                    <div className="font-bold text-[#E2C386] flex items-center gap-1.5 border-b border-neutral-800 pb-1 mb-1">
+                      <span>{item.date}</span>
+                      <span className="text-neutral-400 font-normal">({item.day})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-400 font-semibold">✓ {item.present} Present</span>
+                      {item.late > 0 && <span className="text-amber-400 font-semibold">· {item.late} Late</span>}
+                      {item.absent > 0 && <span className="text-rose-400 font-semibold">· {item.absent} Absent</span>}
+                      {(item as any).onLeave > 0 && (
+                        <span className="text-sky-300 font-semibold">· {(item as any).onLeave} Leave</span>
+                      )}
                     </div>
                   </div>
 

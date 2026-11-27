@@ -28,9 +28,11 @@ dashboardRouter.get('/stats', requireAuth, (req: AuthenticatedRequest, res: Resp
     const memberProjectIds = new Set(
       db.getProjectMembersByUserId(currentUser.id).map((pm) => pm.projectId)
     );
-    tasks.filter((t) => t.assignedToId === currentUser.id).forEach((t) => memberProjectIds.add(t.projectId));
+    const isMyTask = (t: { assignedToId?: string | null; createdById?: string | null; submittedById?: string | null }) =>
+      t.assignedToId === currentUser.id || t.createdById === currentUser.id || t.submittedById === currentUser.id;
+    tasks.filter(isMyTask).forEach((t) => memberProjectIds.add(t.projectId));
     projects = projects.filter((p) => memberProjectIds.has(p.id));
-    tasks = tasks.filter((t) => t.assignedToId === currentUser.id);
+    tasks = tasks.filter(isMyTask);
   }
 
   const teamMembers = users.filter((u) => u.role === 'TEAM_MEMBER' || u.role === 'ADMIN' || u.role === 'SUPER_ADMIN');
@@ -78,7 +80,7 @@ dashboardRouter.get('/recent-projects', requireAuth, (req: AuthenticatedRequest,
       db.getProjectMembersByUserId(currentUser.id).map((pm) => pm.projectId)
     );
     db.getTasks()
-      .filter((t) => t.assignedToId === currentUser.id)
+      .filter((t) => t.assignedToId === currentUser.id || t.createdById === currentUser.id || t.submittedById === currentUser.id)
       .forEach((t) => memberProjectIds.add(t.projectId));
     projects = projects.filter((p) => memberProjectIds.has(p.id));
   }
@@ -117,7 +119,9 @@ dashboardRouter.get('/recent-tasks', requireAuth, (req: AuthenticatedRequest, re
     const allowedProjects = new Set(db.getProjects().filter((p) => clientIds.has(p.clientId)).map((p) => p.id));
     tasks = tasks.filter((t) => allowedProjects.has(t.projectId));
   } else if (currentUser.role === 'TEAM_MEMBER') {
-    tasks = tasks.filter((t) => t.assignedToId === currentUser.id);
+    tasks = tasks.filter(
+      (t) => t.assignedToId === currentUser.id || t.createdById === currentUser.id || t.submittedById === currentUser.id
+    );
   }
 
   tasks.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());

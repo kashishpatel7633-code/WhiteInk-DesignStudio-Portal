@@ -85,7 +85,10 @@ attendanceRouter.post('/overtime/start', (req: AuthenticatedRequest, res: Respon
   try {
     const userId = req.user!.id;
     const { reason, taskId, taskTitle, timestamp } = req.body || {};
-    const attendance = db.startOvertime(userId, { reason, taskId, taskTitle, timestamp });
+    if (!reason || !reason.trim()) {
+      return res.status(400).json({ message: 'A note or reason is required to start an overtime session.' });
+    }
+    const attendance = db.startOvertime(userId, { reason: reason.trim(), taskId, taskTitle, timestamp });
     // Background Google Sheets sync (non-blocking)
     syncAttendanceToSheet(attendance.id).catch((err) => console.warn('[SHEETS] Sync on overtime-start skipped/failed:', err?.message));
     return res.status(200).json({
@@ -102,7 +105,10 @@ attendanceRouter.post('/overtime/end', (req: AuthenticatedRequest, res: Response
   try {
     const userId = req.user!.id;
     const { reason, timestamp } = req.body || {};
-    const attendance = db.endOvertime(userId, { reason, timestamp });
+    if (!reason || !reason.trim()) {
+      return res.status(400).json({ message: 'A work summary note is required to finish overtime.' });
+    }
+    const attendance = db.endOvertime(userId, { reason: reason.trim(), timestamp });
     // Background Google Sheets sync (non-blocking)
     syncAttendanceToSheet(attendance.id).catch((err) => console.warn('[SHEETS] Sync on overtime-end skipped/failed:', err?.message));
     return res.status(200).json({

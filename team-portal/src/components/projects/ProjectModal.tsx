@@ -132,6 +132,17 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       return;
     }
 
+    if (!isEditing) {
+      if (selectedMemberIds.length === 0) {
+        setError('Please assign at least one team member in ASSIGN TEAM MEMBERS.');
+        return;
+      }
+      if (!driveUrl.trim()) {
+        setError('Cloud Assets / Deliverable Folder Link is required under HANDOVER & DELIVERABLES.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setError(null);
 
@@ -170,6 +181,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           status,
           priority,
           memberIds: selectedMemberIds,
+          handoverNote: handoverNote.trim() || undefined,
+          driveUrl: driveUrl.trim() || undefined,
         });
       }
 
@@ -402,8 +415,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="w-1 h-3.5 bg-[#BA954F] rounded-xs inline-block" />
-              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#24201C]">
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#24201C] flex items-center gap-1">
                 ASSIGN TEAM MEMBERS
+                {!isEditing && <span className="text-[#BA954F] font-bold text-sm">*</span>}
               </h3>
             </div>
             {selectedMemberIds.length > 0 && (
@@ -486,8 +500,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#24201C]">
               HANDOVER &amp; DELIVERABLES
             </h3>
-            <span className="border border-[#D8D3C8] text-[#8C867A] text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-auto">
-              OPTIONAL
+            <span
+              className={`border text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-auto ${
+                !isEditing
+                  ? 'border-[#BA954F]/50 text-[#BA954F] bg-[#FAF4EC]'
+                  : 'border-[#D8D3C8] text-[#8C867A]'
+              }`}
+            >
+              {!isEditing ? 'FOLDER LINK REQUIRED' : 'OPTIONAL'}
             </span>
           </div>
 
@@ -512,7 +532,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                Cloud Assets / Deliverable Folder Link
+                Cloud Assets / Deliverable Folder Link {!isEditing && <span className="text-[#BA954F] font-bold">*</span>}
               </label>
               <div className="relative">
                 <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#8C867A]">
@@ -520,6 +540,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
                 <input
                   type="url"
+                  required={!isEditing}
                   value={driveUrl}
                   onChange={(e) => setDriveUrl(e.target.value)}
                   placeholder="https://drive.google.com/drive/folders/..."

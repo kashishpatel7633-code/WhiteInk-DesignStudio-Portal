@@ -6,6 +6,7 @@ import React, {
   useRef,
   useCallback,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Task, PersonalTodo } from '../types';
 import { useAuth } from './AuthContext';
 import { api } from '../services/api';
@@ -74,6 +75,11 @@ interface TimerContextType {
   isLunchEndAlarmActive: boolean;
   dismissLunchAlarm: () => void;
   triggerTestLunchAlarm: (type?: 'start' | 'end') => void;
+
+  // Shift End Audio Siren (officeEndTime / 18:30)
+  isShiftEndAlarmActive: boolean;
+  dismissShiftEndAlarm: () => void;
+  triggerTestShiftEndAlarm: () => void;
 }
 
 const TimerContext = createContext<TimerContextType | undefined>(undefined);
@@ -113,6 +119,10 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isLunchStartAlarmActive, setIsLunchStartAlarmActive] = useState<boolean>(false);
   const [isLunchEndAlarmActive, setIsLunchEndAlarmActive] = useState<boolean>(false);
 
+  // Shift End siren alarm state (e.g. 18:30 / officeEndTime)
+  const [officeEndTime, setOfficeEndTime] = useState<string>('18:30');
+  const [isShiftEndAlarmActive, setIsShiftEndAlarmActive] = useState<boolean>(false);
+
   const targetEndTsRef = useRef<number | null>(null);
 
   const dismissLunchAlarm = useCallback(() => {
@@ -129,13 +139,48 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsLunchEndAlarmActive(true);
       setIsLunchStartAlarmActive(false);
     }
-    soundAlerts.startContinuousAlarm('lunch');
+    soundAlerts.playSiren(2.5);
   }, []);
+
+  const dismissShiftEndAlarm = useCallback(() => {
+    setIsShiftEndAlarmActive(false);
+    soundAlerts.stopAlarm();
+  }, []);
+
+  const triggerTestShiftEndAlarm = useCallback(() => {
+    setIsShiftEndAlarmActive(true);
+    soundAlerts.playSiren(3.5);
+  }, []);
+
+  // Fetch configured shift schedule
+  useEffect(() => {
+    if (!user) return;
+    const loadSchedule = async () => {
+      try {
+        const [settingsRes, overrideRes] = await Promise.allSettled([
+          api.getSettings(),
+          api.getMyScheduleOverride(),
+        ]);
+        let end = '18:30';
+        if (settingsRes.status === 'fulfilled' && settingsRes.value?.officeEndTime) {
+          end = settingsRes.value.officeEndTime;
+        }
+        if (overrideRes.status === 'fulfilled' && overrideRes.value?.override?.customEndTime) {
+          end = overrideRes.value.override.customEndTime;
+        }
+        setOfficeEndTime(end);
+      } catch {
+        // Fallback default 18:30
+      }
+    };
+    loadSchedule();
+  }, [user?.id]);
 
   const handleStartLunchBreakFromAlarm = useCallback(async () => {
     dismissLunchAlarm();
     try {
       await api.startBreak({ breakType: 'LUNCH' });
+      soundAlerts.playSiren(2.5);
       setIsOnBreak(true);
       localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'true');
     } catch (e) {
@@ -147,6 +192,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     dismissLunchAlarm();
     try {
       await api.endBreak();
+      soundAlerts.playSiren(2.5);
       setIsOnBreak(false);
       localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'false');
     } catch (e) {
@@ -349,9 +395,24 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!localStorage.getItem(lunchEndStorageKey) && !isLunchEndAlarmActive) {
           localStorage.setItem(lunchEndStorageKey, 'true');
           setIsLunchEndAlarmActive(true);
-          soundAlerts.startContinuousAlarm('lunch');
+          soundAlerts.playSiren(2.5);
           triggerLocalNotification('White Ink Design Studio', {
             body: '🍱 Lunch Break Over (2:00 PM)! Time to resume studio work.',
+            icon: '/white-ink-logo.png',
+          });
+        }
+      }
+
+      // 4. Tick Daily Shift End Siren (e.g. 18:30 / officeEndTime)
+      const [endH, endM] = (officeEndTime || '18:30').split(':').map((v) => parseInt(v, 10) || 0);
+      const shiftEndStorageKey = `white_ink_shift_end_alert_${todayDateStr}`;
+      if (hours === endH && minutes >= endM && minutes < endM + 15) {
+        if (!localStorage.getItem(shiftEndStorageKey) && !isShiftEndAlarmActive) {
+          localStorage.setItem(shiftEndStorageKey, 'true');
+          setIsShiftEndAlarmActive(true);
+          soundAlerts.playSiren(3.5);
+          triggerLocalNotification('White Ink Design Studio', {
+            body: `⏰ Shift Completed (${officeEndTime || '18:30'})! Scheduled work hours have ended. Time to pack up and head home!`,
             icon: '/white-ink-logo.png',
           });
         }
@@ -369,6 +430,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isClockedIn,
     isLunchStartAlarmActive,
     isLunchEndAlarmActive,
+    isShiftEndAlarmActive,
+    officeEndTime,
   ]);
 
   // Web Worker for background ticking (Chrome minimizes / background tabs do NOT throttle Web Workers!)
@@ -655,6 +718,25 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }, []);
 
+  // Dismiss all alarms and modals when user logs out
+  useEffect(() => {
+    if (!user) {
+      setIsFocusModalOpen(false);
+      setIsPeriodicAlarmActive(false);
+      setIsLunchStartAlarmActive(false);
+      setIsLunchEndAlarmActive(false);
+      setIsShiftEndAlarmActive(false);
+      soundAlerts.stopAlarm();
+    }
+  }, [user]);
+
+  const isAuthPage = typeof window !== 'undefined' && (
+    window.location.pathname.includes('/login') ||
+    window.location.pathname.includes('/signup') ||
+    window.location.hash.includes('/login') ||
+    window.location.hash.includes('/signup')
+  );
+
   const progressPercent =
     focusTotalSeconds > 0
       ? ((focusTotalSeconds - focusSecondsRemaining) / focusTotalSeconds) * 100
@@ -695,107 +777,158 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isLunchEndAlarmActive,
         dismissLunchAlarm,
         triggerTestLunchAlarm,
+
+        isShiftEndAlarmActive,
+        dismissShiftEndAlarm,
+        triggerTestShiftEndAlarm,
       }}
     >
       {children}
 
+      {/* Render modals & widgets ONLY when user is logged in and not on login or signup */}
+      {user && !isAuthPage && (
+        <>
+          {/* Shift End Audio Siren Modal */}
+          {isShiftEndAlarmActive &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+                <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#BA954F] shadow-2xl p-6 text-center space-y-5 animate-pulse">
+                  <div className="mx-auto h-20 w-20 rounded-full bg-[#FAF4EC] border-2 border-[#BA954F] flex items-center justify-center text-[#BA954F]">
+                    <BellRing className="h-10 w-10 animate-bounce" />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA954F] text-white text-xs font-bold shadow-xs">
+                      <Volume2 className="h-3.5 w-3.5" />
+                      Shift Completed Siren ({officeEndTime || '18:30'})
+                    </div>
+                    <h2 className="text-xl font-bold text-[#1C1917]">
+                      Shift Completed · Time to Go Home! 🏡
+                    </h2>
+                    <p className="text-xs text-[#78716C] leading-relaxed">
+                      Your scheduled studio work hours have concluded ({officeEndTime || '18:30'}). Great job today! Please save your work and remember to clock out.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={dismissShiftEndAlarm}
+                      className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
+                    >
+                      <CheckCircle className="h-5 w-5" />
+                      Acknowledge & Dismiss Siren
+                    </button>
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
+
       {/* ========================================================================= */}
       {/* 0. GLOBAL LUNCH BREAK ALARM MODAL (1:15 PM Start & 2:00 PM End) */}
       {/* ========================================================================= */}
-      {(isLunchStartAlarmActive || isLunchEndAlarmActive) && (
-        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-gold-fade-in">
-          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#BA954F] shadow-2xl p-6 text-center space-y-5 animate-pulse">
-            <div className="mx-auto h-20 w-20 rounded-full bg-[#FAF4EC] border-2 border-[#BA954F] flex items-center justify-center text-[#BA954F]">
-              <UtensilsCrossed className="h-10 w-10 animate-bounce" />
-            </div>
-
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA954F] text-white text-xs font-bold shadow-xs">
-                <Volume2 className="h-3.5 w-3.5" />
-                {isLunchStartAlarmActive ? '🍱 Lunch Break Time (1:15 PM – 2:00 PM)' : '🍱 Lunch Break Complete (2:00 PM)'}
+      {(isLunchStartAlarmActive || isLunchEndAlarmActive) &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#BA954F] shadow-2xl p-6 text-center space-y-5 animate-pulse">
+              <div className="mx-auto h-20 w-20 rounded-full bg-[#FAF4EC] border-2 border-[#BA954F] flex items-center justify-center text-[#BA954F]">
+                <UtensilsCrossed className="h-10 w-10 animate-bounce" />
               </div>
-              <h2 className="text-xl font-bold text-[#1C1917]">
-                {isLunchStartAlarmActive ? 'Studio Lunch Break Time!' : 'Lunch Break is Over!'}
-              </h2>
-              <p className="text-xs text-[#78716C] leading-relaxed">
-                {isLunchStartAlarmActive
-                  ? 'It is 1:15 PM. Studio lunch hours are 1:15 PM to 2:00 PM. Please take your lunch break, rest, and refresh.'
-                  : 'It is 2:00 PM. Studio lunch hours are complete. Time to resume your afternoon design work.'}
-              </p>
-            </div>
 
-            <div className="space-y-2.5 pt-2">
-              <button
-                type="button"
-                onClick={dismissLunchAlarm}
-                className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
-              >
-                <CheckCircle className="h-5 w-5" />
-                Dismiss Alarm · Silence Sound
-              </button>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA954F] text-white text-xs font-bold shadow-xs">
+                  <Volume2 className="h-3.5 w-3.5" />
+                  {isLunchStartAlarmActive ? '🍱 Lunch Break Time (1:15 PM – 2:00 PM)' : '🍱 Lunch Break Complete (2:00 PM)'}
+                </div>
+                <h2 className="text-xl font-bold text-[#1C1917]">
+                  {isLunchStartAlarmActive ? 'Studio Lunch Break Time!' : 'Lunch Break is Over!'}
+                </h2>
+                <p className="text-xs text-[#78716C] leading-relaxed">
+                  {isLunchStartAlarmActive
+                    ? 'It is 1:15 PM. Studio lunch hours are 1:15 PM to 2:00 PM. Please take your lunch break, rest, and refresh.'
+                    : 'It is 2:00 PM. Studio lunch hours are complete. Time to resume your afternoon design work.'}
+                </p>
+              </div>
 
-              {isLunchStartAlarmActive && !isOnBreak && (
+              <div className="space-y-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={handleStartLunchBreakFromAlarm}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#BA954F] font-semibold text-xs border border-[#EDE3D4] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={dismissLunchAlarm}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
                 >
-                  <Coffee className="h-4 w-4" />
-                  Log Lunch Break in Attendance (Optional)
+                  <CheckCircle className="h-5 w-5" />
+                  Dismiss Alarm · Silence Sound
                 </button>
-              )}
 
-              {isLunchEndAlarmActive && isOnBreak && (
-                <button
-                  type="button"
-                  onClick={handleEndLunchBreakFromAlarm}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#2D6A4F] font-semibold text-xs border border-[#D1E7D8] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  End Break & Resume Work
-                </button>
-              )}
+                {isLunchStartAlarmActive && !isOnBreak && (
+                  <button
+                    type="button"
+                    onClick={handleStartLunchBreakFromAlarm}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#BA954F] font-semibold text-xs border border-[#EDE3D4] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Coffee className="h-4 w-4" />
+                    Log Lunch Break in Attendance (Optional)
+                  </button>
+                )}
+
+                {isLunchEndAlarmActive && isOnBreak && (
+                  <button
+                    type="button"
+                    onClick={handleEndLunchBreakFromAlarm}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#FAF4EC] text-[#2D6A4F] font-semibold text-xs border border-[#D1E7D8] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    End Break & Resume Work
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* ========================================================================= */}
       {/* 1. GLOBAL 15-MINUTE ATTENDANCE CHECK-IN ALARM MODAL */}
       {/* ========================================================================= */}
-      {isPeriodicAlarmActive && (
-        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-gold-fade-in">
-          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#B91C1C] shadow-2xl p-6 text-center space-y-5 animate-pulse">
-            <div className="mx-auto h-20 w-20 rounded-full bg-[#FDF2F0] border-2 border-[#B91C1C] flex items-center justify-center text-[#B91C1C]">
-              <BellRing className="h-10 w-10 animate-bounce" />
-            </div>
-
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B91C1C] text-white text-xs font-bold shadow-xs">
-                <Volume2 className="h-3.5 w-3.5" />
-                15-Minute Focus Check-in Alarm
+      {isPeriodicAlarmActive &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#B91C1C] shadow-2xl p-6 text-center space-y-5 animate-pulse">
+              <div className="mx-auto h-20 w-20 rounded-full bg-[#FDF2F0] border-2 border-[#B91C1C] flex items-center justify-center text-[#B91C1C]">
+                <BellRing className="h-10 w-10 animate-bounce" />
               </div>
-              <h2 className="text-xl font-bold text-[#1C1917]">
-                15-Minute Focus Check-in!
-              </h2>
-              <p className="text-xs text-[#78716C] leading-relaxed">
-                Stay on track with your goals and tasks. This alarm will keep ringing until you confirm your active work status.
-              </p>
-            </div>
 
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={dismissPeriodicAlarm}
-                className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
-              >
-                <CheckCircle className="h-5 w-5" />
-                I am Working · Dismiss Alarm
-              </button>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B91C1C] text-white text-xs font-bold shadow-xs">
+                  <Volume2 className="h-3.5 w-3.5" />
+                  15-Minute Focus Check-in Alarm
+                </div>
+                <h2 className="text-xl font-bold text-[#1C1917]">
+                  15-Minute Focus Check-in!
+                </h2>
+                <p className="text-xs text-[#78716C] leading-relaxed">
+                  Stay on track with your goals and tasks. This alarm will keep ringing until you confirm your active work status.
+                </p>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={dismissPeriodicAlarm}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer btn-hover-lift"
+                >
+                  <CheckCircle className="h-5 w-5" />
+                  I am Working · Dismiss Alarm
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* ========================================================================= */}
       {/* 2. FLOATING MINI FOCUS TIMER WIDGET (Visible on any page when active) */}
@@ -879,9 +1012,12 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {/* ========================================================================= */}
       {/* 3. FULL TASK FOCUS TIMER MODAL (Global across all screens) */}
       {/* ========================================================================= */}
-      {isFocusModalOpen && activeFocusTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-gold-fade-in">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden">
+      {isFocusModalOpen &&
+        activeFocusTask &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn overflow-y-auto">
+            <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden flex flex-col max-h-[90vh] my-auto animate-gold-fade-in">
             {/* Top Header */}
             <div
               className={`p-5 flex items-center justify-between border-b transition-colors ${
@@ -1094,7 +1230,10 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+        </>
       )}
     </TimerContext.Provider>
   );

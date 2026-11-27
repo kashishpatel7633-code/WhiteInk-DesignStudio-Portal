@@ -387,6 +387,14 @@ projectsRouter.post('/', requireAuth, requireRoles(['SUPER_ADMIN', 'ADMIN']), (r
       return res.status(400).json({ message: 'Project name and client are required.' });
     }
 
+    if (!driveUrl || !driveUrl.trim()) {
+      return res.status(400).json({ message: 'Cloud Assets / Deliverable Folder Link is required under Handover & Deliverables.' });
+    }
+
+    if (!Array.isArray(memberIds) || memberIds.length === 0) {
+      return res.status(400).json({ message: 'Please assign at least one team member to the project.' });
+    }
+
     const client = db.getClientById(clientId);
     if (!client) {
       return res.status(400).json({ message: 'Client does not exist.' });

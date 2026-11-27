@@ -492,15 +492,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
                     <th className="table-header py-2.5 px-3 text-center">Date</th>
                     <th className="table-header py-2.5 px-3 text-center">Active Projects</th>
                     <th className="table-header py-2.5 px-3 text-center">Assigned Tasks</th>
-                    <th className="table-header py-2.5 px-3 text-center">In Progress</th>
-                    <th className="table-header py-2.5 px-3 text-center">Workload Index</th>
                     <th className="table-header py-2.5 px-3 text-right">Attendance Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gold-100">
-                  {teamWorkload.map((m) => {
-                    const workloadScore = m.activeTasksCount * 2;
-                    const isHeavy = workloadScore > 10;
+                  {teamWorkload
+                    .filter((m) => m.user.role !== 'CLIENT' && (m.user.role as string) !== 'CLIENT_ADMIN')
+                    .map((m) => {
                     const todayFormatted = new Date().toLocaleDateString('en-GB', {
                       day: '2-digit',
                       month: 'short',
@@ -541,20 +539,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
                         </td>
                         <td className="py-3 px-3 text-center font-bold text-heading">
                           {m.totalTasksCount}
-                        </td>
-                        <td className="py-3 px-3 text-center font-bold text-black">
-                          {m.activeTasksCount}
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                              isHeavy
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-gold-100 text-black border border-gold-300'
-                            }`}
-                          >
-                            {isHeavy ? 'High Load' : 'Balanced'} ({m.activeTasksCount} active)
-                          </span>
                         </td>
                         <td className="py-3 px-3 text-right">
                           <span

@@ -73,8 +73,8 @@ export const TaskOverdueReasonModal: React.FC<TaskOverdueReasonModalProps> = ({
     : 'Not set';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-gold-fade-in">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden flex flex-col animate-gold-scale-up">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-gold-fade-in overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden flex flex-col animate-gold-scale-up max-h-[90vh] my-auto">
         {/* Header */}
         <div className="p-5 bg-[#FAF7F2] border-b border-[#EDE7DD] flex items-center justify-between">
           <div className="flex items-center gap-3">

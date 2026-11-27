@@ -56,8 +56,8 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
 
   const handleFileChange = (file: File) => {
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'xlsx' && ext !== 'xls') {
-      setError('Invalid file type. Please upload a standard Excel spreadsheet (.xlsx or .xls).');
+    if (ext !== 'xlsx' && ext !== 'xls' && ext !== 'csv') {
+      setError('Invalid file type. Please upload a spreadsheet file (.xlsx, .xls, or .csv).');
       setSelectedFile(null);
       return;
     }
@@ -132,8 +132,8 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Import Tasks from Excel"
-      subtitle="Bulk create multiple tasks by uploading an Excel spreadsheet (.xlsx, .xls)"
+      title="Import Tasks from Sheet (Excel / CSV)"
+      subtitle="Bulk create multiple tasks for weeks or months at once by uploading a spreadsheet (.xlsx, .xls, .csv)"
       maxWidth="lg"
     >
       <div className="space-y-5">
@@ -219,7 +219,7 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+                  accept=".xlsx, .xls, .csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
@@ -260,7 +260,7 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
                       Click to upload or drag and drop
                     </div>
                     <p className="text-xs text-black/60 font-medium">
-                      Standard Excel spreadsheets (.xlsx, .xls) up to 10MB
+                      Standard spreadsheets (.xlsx, .xls, .csv) up to 10MB
                     </p>
                   </div>
                 )}

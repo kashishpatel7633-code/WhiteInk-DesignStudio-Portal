@@ -13,7 +13,7 @@ import {
   Award,
   MessageSquare,
 } from 'lucide-react';
-import { api, subscribeToWebPush } from '@shared';
+import { api, subscribeToWebPush, soundAlerts } from '@shared';
 import type { Notification, NotificationType } from '@shared';
 
 interface NotificationDropdownProps {
@@ -42,6 +42,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
     const handleDataUpdated = (e: Event) => {
       const customEvent = e as CustomEvent;
       if (customEvent.detail?.entity === 'notification') {
+        soundAlerts.playNotificationSound();
         fetchNotifications();
       }
     };

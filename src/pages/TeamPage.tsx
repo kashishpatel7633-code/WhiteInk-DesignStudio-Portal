@@ -95,6 +95,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
   };
 
   const filteredMembers = teamWorkload.filter((m) => {
+    if (m.user.role === 'CLIENT' || (m.user.role as string) === 'CLIENT_ADMIN') return false;
     const matchesSearch =
       m.user.name.toLowerCase().includes(search.toLowerCase()) ||
       m.user.email.toLowerCase().includes(search.toLowerCase());
@@ -220,8 +221,6 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredMembers.map((m) => {
-            const isHeavy = m.activeTasksCount >= 5;
-
             return (
               <div
                 key={m.user.id}
@@ -281,27 +280,6 @@ export const TeamPage: React.FC<TeamPageProps> = ({ onNavigate }) => {
                       <div className="text-[10px] text-black/70 font-semibold">In Progress</div>
                     </div>
                   </div>
-                </div>
-
-                {/* Card Footer */}
-                <div className="pt-3 border-t border-gold-100 flex items-center justify-between">
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      isHeavy
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-gold-100 text-black border border-gold-300'
-                    }`}
-                  >
-                    {isHeavy ? 'High Load' : 'Available Capacity'}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate && onNavigate(`/tasks?assignedTo=${m.user.id}`)}
-                    className="text-xs font-bold text-gold-700 hover:text-gold-900 flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    View Tasks <ChevronRight className="h-3 w-3" />
-                  </button>
                 </div>
               </div>
             );

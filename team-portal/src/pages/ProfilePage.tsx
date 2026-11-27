@@ -575,31 +575,6 @@ export const ProfilePage: React.FC = () => {
               </>
             )}
 
-            <div className={isClient ? 'sm:col-span-2' : ''}>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600">
-                  Profile Image URL (or upload above)
-                </label>
-                {(profileImageUrl || user?.profileImage) && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveProfileImage}
-                    disabled={profileLoading}
-                    className="text-xs text-[#B91C1C] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Remove photo
-                  </button>
-                )}
-              </div>
-              <input
-                type="url"
-                value={profileImageUrl}
-                onChange={(e) => setProfileImageUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/... or data:image/..."
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F] transition-all"
-              />
-            </div>
           </div>
 
           {/* Feedback */}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Task, PersonalTodo } from '../../types';
 import { useTimer } from '../../context/TimerContext';
 import { useAuth } from '../../context/AuthContext';
@@ -101,9 +102,11 @@ export const TaskFocusTimerModal: React.FC<TaskFocusTimerModalProps> = ({
 
   const isTaskObj = 'projectId' in task;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-gold-fade-in">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden flex flex-col max-h-[90vh] my-auto animate-gold-fade-in">
         {/* Top Header */}
         <div
           className={`p-5 flex items-center justify-between border-b transition-colors ${
@@ -314,6 +317,7 @@ export const TaskFocusTimerModal: React.FC<TaskFocusTimerModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

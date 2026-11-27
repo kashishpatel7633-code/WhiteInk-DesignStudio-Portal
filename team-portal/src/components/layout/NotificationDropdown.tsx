@@ -16,6 +16,7 @@ import {
 import { api } from '../../services/api';
 import type { Notification, NotificationType } from '../../types';
 import { subscribeToWebPush } from '../../utils/pushNotifications';
+import { soundAlerts } from '../../utils/soundAlerts';
 
 interface NotificationDropdownProps {
   onNavigate?: (path: string) => void;
@@ -47,6 +48,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
     const handleDataUpdated = (e: Event) => {
       const customEvent = e as CustomEvent;
       if (customEvent.detail?.entity === 'notification') {
+        soundAlerts.playNotificationSound();
         fetchNotifications();
       }
     };

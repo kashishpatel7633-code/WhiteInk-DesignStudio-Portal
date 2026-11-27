@@ -56,8 +56,8 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
 
   const handleFileChange = (file: File) => {
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'xlsx' && ext !== 'xls') {
-      setError('Invalid file type. Please upload a standard Excel spreadsheet (.xlsx or .xls).');
+    if (ext !== 'xlsx' && ext !== 'xls' && ext !== 'csv') {
+      setError('Invalid file type. Please upload a spreadsheet file (.xlsx, .xls, or .csv).');
       setSelectedFile(null);
       return;
     }
@@ -132,8 +132,8 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Import Tasks from Excel"
-      subtitle="Bulk create multiple tasks by uploading an Excel spreadsheet (.xlsx, .xls)"
+      title="Import Tasks from Sheet (Excel / CSV)"
+      subtitle="Bulk create multiple tasks for weeks or months at once by uploading a spreadsheet (.xlsx, .xls, .csv)"
       maxWidth="lg"
     >
       <div className="space-y-5">
@@ -173,28 +173,6 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
               </button>
             </div>
 
-            {/* Optional Default Project selector */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-black mb-1">
-                Default Project <span className="text-black/40 normal-case font-medium">(optional)</span>
-              </label>
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs sm:text-sm bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
-              >
-                <option value="">Use project names specified in Excel file</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-black/60 font-medium mt-1">
-                If a row in your spreadsheet leaves the Project column blank, it will be assigned to this project.
-              </p>
-            </div>
-
             {/* Drag & Drop Upload Zone */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-black mb-1">
@@ -219,7 +197,7 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+                  accept=".xlsx, .xls, .csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
@@ -260,7 +238,7 @@ export const ImportTasksModal: React.FC<ImportTasksModalProps> = ({
                       Click to upload or drag and drop
                     </div>
                     <p className="text-xs text-black/60 font-medium">
-                      Standard Excel spreadsheets (.xlsx, .xls) up to 10MB
+                      Standard spreadsheets (.xlsx, .xls, .csv) up to 10MB
                     </p>
                   </div>
                 )}

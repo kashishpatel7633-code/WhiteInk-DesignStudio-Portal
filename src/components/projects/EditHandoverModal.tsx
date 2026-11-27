@@ -72,9 +72,9 @@ export const EditHandoverModal: React.FC<EditHandoverModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in">
-      <div className="bg-[#FAF7F0] border border-[#DCD3C1] w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-[#FAF7F0] border border-[#DCD3C1] w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3D9C6] bg-white">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3D9C6] bg-white shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#BA954F]/10 border border-[#BA954F]/30 flex items-center justify-center text-[#BA954F]">
               <FileEdit className="h-5 w-5" />
@@ -94,7 +94,7 @@ export const EditHandoverModal: React.FC<EditHandoverModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto flex-1">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />

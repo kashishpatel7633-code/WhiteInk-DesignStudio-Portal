@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Lock, Mail, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
 import { BrandLogo } from '../components/common/BrandLogo';
 
 export const LoginPage: React.FC = () => {
@@ -11,16 +11,19 @@ export const LoginPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
+    setSuccess(null);
     try {
-      await login(email, password);
+      await login(email, password, () => {
+        setSuccess('Login successful! Redirecting to dashboard...');
+      });
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please check your credentials.');
-    } finally {
+      setError(err.message || 'Invalid email or password. Please try again.');
       setIsLoading(false);
     }
   };
@@ -49,8 +52,16 @@ export const LoginPage: React.FC = () => {
           </div>
 
           {error && (
-            <div className="mb-5 p-3.5 text-xs text-[#B91C1C] bg-[#FDF2F0] border border-[#F5D5D0] rounded-xl font-medium">
-              {error}
+            <div className="mb-5 p-3.5 text-xs text-[#B91C1C] bg-[#FDF2F0] border border-[#F5D5D0] rounded-xl font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#B91C1C]" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="mb-5 p-3.5 text-xs text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
+              <span>{success}</span>
             </div>
           )}
 
@@ -118,7 +129,7 @@ export const LoginPage: React.FC = () => {
               disabled={isLoading}
               className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] transition-all duration-150 shadow-xs disabled:opacity-50 mt-4 cursor-pointer btn-hover-lift"
             >
-              {isLoading ? 'Signing in...' : 'Enter the Studio'}
+              {isLoading ? (success ? 'Success! Redirecting...' : 'Signing in...') : 'Enter the Studio'}
               <ArrowRight className="h-4 w-4 stroke-[2]" />
             </button>
           </form>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { LeaveRequest, LeaveType, LeaveStatus, User } from '../types';
@@ -497,205 +498,212 @@ export const LeavesPage: React.FC<LeavesPageProps> = ({ onNavigate }) => {
       )}
 
       {/* Apply Leave Modal */}
-      {isApplyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#EDE7DD] space-y-4">
-            <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
-              <h2 className="font-serif text-lg font-bold text-neutral-900 flex items-center gap-2">
-                <CalendarDays className="h-5 w-5 text-[#BA954F]" />
-                Apply for Leave / Time Off
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsApplyModalOpen(false)}
-                className="p-1 text-neutral-400 hover:text-neutral-700 rounded-lg cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {applyError && (
-              <div className="p-3 bg-[#FDF0ED] border border-[#F5D0C5] text-[#9E2A2B] text-xs rounded-xl">
-                {applyError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitApply} className="space-y-4">
-              {isAdminOrManager && users.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                    Employee Account
-                  </label>
-                  <select
-                    value={applyForm.userId}
-                    onChange={(e) => setApplyForm({ ...applyForm, userId: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({u.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                  Leave Category <span className="text-[#BA954F]">*</span>
-                </label>
-                <select
-                  required
-                  value={applyForm.leaveType}
-                  onChange={(e) => setApplyForm({ ...applyForm, leaveType: e.target.value as LeaveType })}
-                  className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer"
-                >
-                  <option value="CASUAL">Casual Leave</option>
-                  <option value="SICK">Sick / Medical Leave</option>
-                  <option value="ANNUAL">Annual Vacation Leave</option>
-                  <option value="UNPAID">Unpaid Time Off</option>
-                  <option value="EMERGENCY">Family Emergency</option>
-                  <option value="MATERNITY_PATERNITY">Parental Leave</option>
-                  <option value="OTHER">Other Purpose</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                    Start Date <span className="text-[#BA954F]">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={applyForm.startDate}
-                    onChange={(e) => setApplyForm({ ...applyForm, startDate: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                    End Date <span className="text-[#BA954F]">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    min={applyForm.startDate}
-                    value={applyForm.endDate}
-                    onChange={(e) => setApplyForm({ ...applyForm, endDate: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between p-3 bg-[#FAF7F2] rounded-xl border border-[#EDE7DD]">
-                <span className="text-xs text-neutral-600 font-medium">Calculated Duration:</span>
-                <span className="text-sm font-bold font-serif text-neutral-900">
-                  {handleCalculateDays(applyForm.startDate, applyForm.endDate)} Working Day(s)
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="backdated"
-                  checked={applyForm.isBackdated}
-                  onChange={(e) => setApplyForm({ ...applyForm, isBackdated: e.target.checked })}
-                  className="rounded border-[#EDE7DD] text-[#BA954F] focus:ring-[#BA954F]"
-                />
-                <label htmlFor="backdated" className="text-xs text-neutral-700 select-none font-medium">
-                  Retroactive / Backdated Leave (Already taken due to emergency or medical reason)
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                  Reason & Notes <span className="text-[#BA954F]">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Explain the purpose or reason for the requested time off..."
-                  value={applyForm.reason}
-                  onChange={(e) => setApplyForm({ ...applyForm, reason: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+      {isApplyModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#EDE7DD] space-y-4 max-h-[90vh] overflow-y-auto animate-gold-fade-in">
+              <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
+                <h2 className="font-serif text-lg font-bold text-neutral-900 flex items-center gap-2">
+                  <CalendarDays className="h-5 w-5 text-[#BA954F]" />
+                  Apply for Leave / Time Off
+                </h2>
                 <button
                   type="button"
                   onClick={() => setIsApplyModalOpen(false)}
-                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                  className="p-1 text-neutral-400 hover:text-neutral-700 rounded-lg cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={applyLoading}
-                  className="btn-gold-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  {applyLoading ? 'Submitting...' : 'Submit Application'}
+                  <X className="h-5 w-5" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {applyError && (
+                <div className="p-3 bg-[#FDF0ED] border border-[#F5D0C5] text-[#9E2A2B] text-xs rounded-xl">
+                  {applyError}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmitApply} className="space-y-4">
+                {isAdminOrManager && users.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                      Employee Account
+                    </label>
+                    <select
+                      value={applyForm.userId}
+                      onChange={(e) => setApplyForm({ ...applyForm, userId: e.target.value })}
+                      className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer"
+                    >
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                    Leave Category <span className="text-[#BA954F]">*</span>
+                  </label>
+                  <select
+                    required
+                    value={applyForm.leaveType}
+                    onChange={(e) => setApplyForm({ ...applyForm, leaveType: e.target.value as LeaveType })}
+                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer"
+                  >
+                    <option value="CASUAL">Casual Leave</option>
+                    <option value="SICK">Sick / Medical Leave</option>
+                    <option value="ANNUAL">Annual Vacation Leave</option>
+                    <option value="UNPAID">Unpaid Time Off</option>
+                    <option value="EMERGENCY">Family Emergency</option>
+                    <option value="MATERNITY_PATERNITY">Parental Leave</option>
+                    <option value="OTHER">Other Purpose</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                      Start Date <span className="text-[#BA954F]">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={applyForm.startDate}
+                      onChange={(e) => setApplyForm({ ...applyForm, startDate: e.target.value })}
+                      className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                      End Date <span className="text-[#BA954F]">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={applyForm.startDate}
+                      value={applyForm.endDate}
+                      onChange={(e) => setApplyForm({ ...applyForm, endDate: e.target.value })}
+                      className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-3 bg-[#FAF7F2] rounded-xl border border-[#EDE7DD]">
+                  <span className="text-xs text-neutral-600 font-medium">Calculated Duration:</span>
+                  <span className="text-sm font-bold font-serif text-neutral-900">
+                    {handleCalculateDays(applyForm.startDate, applyForm.endDate)} Working Day(s)
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="backdated"
+                    checked={applyForm.isBackdated}
+                    onChange={(e) => setApplyForm({ ...applyForm, isBackdated: e.target.checked })}
+                    className="rounded border-[#EDE7DD] text-[#BA954F] focus:ring-[#BA954F]"
+                  />
+                  <label htmlFor="backdated" className="text-xs text-neutral-700 select-none font-medium">
+                    Retroactive / Backdated Leave (Already taken due to emergency or medical reason)
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                    Reason & Notes <span className="text-[#BA954F]">*</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Explain the purpose or reason for the requested time off..."
+                    value={applyForm.reason}
+                    onChange={(e) => setApplyForm({ ...applyForm, reason: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+                  <button
+                    type="button"
+                    onClick={() => setIsApplyModalOpen(false)}
+                    className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={applyLoading}
+                    className="btn-gold-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {applyLoading ? 'Submitting...' : 'Submit Application'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Reject Reason Modal */}
-      {isRejectModalOpen && rejectingLeave && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#EDE7DD] space-y-4">
-            <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
-              <h2 className="font-serif text-lg font-bold text-neutral-900 flex items-center gap-2">
-                <XCircle className="h-5 w-5 text-[#9E2A2B]" />
-                Reject Leave Request
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsRejectModalOpen(false)}
-                className="p-1 text-neutral-400 hover:text-neutral-700 rounded-lg cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReject} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
-                  Reason for Rejection <span className="text-[#9E2A2B]">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Provide clarity on why the leave request could not be approved..."
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#9E2A2B]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+      {isRejectModalOpen &&
+        rejectingLeave &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#EDE7DD] space-y-4 animate-gold-fade-in">
+              <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
+                <h2 className="font-serif text-lg font-bold text-neutral-900 flex items-center gap-2">
+                  <XCircle className="h-5 w-5 text-[#9E2A2B]" />
+                  Reject Leave Request
+                </h2>
                 <button
                   type="button"
                   onClick={() => setIsRejectModalOpen(false)}
-                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                  className="p-1 text-neutral-400 hover:text-neutral-700 rounded-lg cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+                  <X className="h-5 w-5" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleConfirmReject} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-600 mb-1">
+                    Reason for Rejection <span className="text-[#9E2A2B]">*</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Provide clarity on why the leave request could not be approved..."
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-[#FAF7F2]/40 border border-[#EDE7DD] rounded-xl text-neutral-900 focus:outline-none focus:ring-1 focus:ring-[#9E2A2B]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
+                  <button
+                    type="button"
+                    onClick={() => setIsRejectModalOpen(false)}
+                    className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

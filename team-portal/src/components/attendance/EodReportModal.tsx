@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../services/api';
 import { DailyActivitySummary, EodTaskReportItem } from '../../types';
 import {
@@ -114,9 +115,11 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
     return `${m}m`;
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-gold-fade-in">
-      <div className="relative w-full max-w-2xl bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
+      <div className="relative w-full max-w-2xl bg-white rounded-3xl border border-[#EDE7DD] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-gold-fade-in">
         
         {/* Header */}
         <div className="p-5 bg-[#FAF7F2] border-b border-[#EDE7DD] flex items-center justify-between shrink-0">
@@ -312,6 +315,7 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
         </form>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

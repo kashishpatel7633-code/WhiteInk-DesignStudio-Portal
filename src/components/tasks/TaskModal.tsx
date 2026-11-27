@@ -12,6 +12,7 @@ import {
   Copy,
   CheckCircle2,
   Sparkles,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { normalizeDateToDayEnd } from '@shared';
 
@@ -31,6 +32,7 @@ interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onOpenImport?: () => void;
   task?: Task | null;
   projects: Project[];
   users: User[];
@@ -42,6 +44,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onOpenImport,
   task,
   projects,
   users,
@@ -73,8 +76,21 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const initialProject = defaultProjectId || projects[0]?.id || '';
-  const eligibleUsers = users.filter((u) => u.role !== 'CLIENT' && u.role !== 'CLIENT_ADMIN');
-  const initialAssignee = eligibleUsers[0]?.id || '';
+
+  // Filter eligible users according to role hierarchy:
+  // 1. Clients cannot be assigned internal tasks
+  // 2. Team members cannot assign tasks to Admin or Super Admin
+  const eligibleUsers = users.filter((u) => {
+    if (u.role === 'CLIENT' || u.role === 'CLIENT_ADMIN') return false;
+    if (isTeamMember && (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN')) {
+      return false;
+    }
+    return true;
+  });
+
+  const currentMember = user?.id ? eligibleUsers.find((u) => u.id === user.id) : null;
+  const otherEligibleUsers = eligibleUsers.filter((u) => u.id !== user?.id);
+  const initialAssignee = currentMember?.id || eligibleUsers[0]?.id || '';
 
   const createEmptyDraft = (projId = commonProjectId || initialProject): TaskDraft => ({
     id: `draft_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -100,7 +116,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setAllocatedMinutes(task.allocatedMinutes ? task.allocatedMinutes : 60);
     } else {
       const defProj = defaultProjectId || projects[0]?.id || '';
-      const defAssignee = eligibleUsers[0]?.id || '';
+      const defAssignee = initialAssignee;
 
       setTitle('');
       setDescription('');
@@ -414,6 +430,32 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
         )}
 
+        {/* Bulk Sheet Import Option Banner (Task 10) */}
+        {!isEditing && !isClient && onOpenImport && (
+          <div className="p-3.5 bg-gold-50/80 border border-gold-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-gold-100 rounded-lg border border-gold-300 text-gold-700 shrink-0">
+                <FileSpreadsheet className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-black">Ek mahine ya lambe samay ke tasks ek sath add karne hain?</div>
+                <div className="text-[11px] text-black/70 font-medium">Excel ya CSV sheet upload karke sare task ek sath portal pe import karein.</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenImport();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gold-100 text-black text-xs font-bold rounded-lg border border-gold-400 transition-colors shrink-0 cursor-pointer shadow-xs"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-gold-700" />
+              <span>Import from Sheet</span>
+            </button>
+          </div>
+        )}
+
         {/* ============================================================ */}
         {/* EDITING AN EXISTING TASK                                     */}
         {/* ============================================================ */}
@@ -480,7 +522,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   className="w-full px-3.5 py-2 text-sm bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 focus:border-gold-500 cursor-pointer"
                 >
                   <option value="" disabled>Select Assignee *</option>
-                  {eligibleUsers.map((u) => (
+                  {currentMember && (
+                    <option value={currentMember.id}>
+                      Assign to Myself
+                    </option>
+                  )}
+                  {otherEligibleUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name} ({u.role.replace('_', ' ')})
                     </option>
@@ -630,7 +677,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                       className="w-full px-2.5 py-1.5 text-xs bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
                     >
                       <option value="">Keep per-task or Select Assignee</option>
-                      {eligibleUsers.map((u) => (
+                      {currentMember && (
+                        <option value={currentMember.id}>
+                          Assign to Myself
+                        </option>
+                      )}
+                      {otherEligibleUsers.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name} ({u.role.replace('_', ' ')})
                         </option>
@@ -746,7 +798,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                           className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
                         >
                           <option value="" disabled>Select Assignee *</option>
-                          {eligibleUsers.map((u) => (
+                          {currentMember && (
+                            <option value={currentMember.id}>
+                              Assign to Myself
+                            </option>
+                          )}
+                          {otherEligibleUsers.map((u) => (
                             <option key={u.id} value={u.id}>
                               {u.name}
                             </option>
@@ -842,8 +899,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
         )}
 
-        {/* Actions Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-gold-200">
+        {/* Actions Footer - sticky so it is never cut off */}
+        <div className="sticky bottom-0 bg-[#FAF7F2] -mx-5 -mb-4 sm:-mx-6 px-5 sm:px-6 py-3.5 border-t border-gold-300 mt-4 z-10 shadow-xs flex items-center justify-between">
           <div>
             {!isEditing && taskDrafts.length > 1 && (
               <span className="text-xs font-bold text-neutral-700 bg-gold-100/70 border border-gold-300 px-2.5 py-1 rounded-lg">

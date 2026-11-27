@@ -11,7 +11,7 @@ import {
   Trash2,
   Copy,
   CheckCircle2,
-  Sparkles,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { normalizeDateToDayEnd } from '@shared';
 
@@ -31,6 +31,7 @@ interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onOpenImport?: () => void;
   task?: Task | null;
   projects: Project[];
   users: User[];
@@ -42,6 +43,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onOpenImport,
   task,
   projects,
   users,
@@ -52,6 +54,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const { user } = useAuth();
   const isTeamMember = user?.role === 'TEAM_MEMBER';
   const isClient = user?.role === 'CLIENT' || user?.role === 'CLIENT_ADMIN';
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   // Single task state (used when isEditing = true)
   const [title, setTitle] = useState('');
@@ -64,27 +67,37 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [allocatedMinutes, setAllocatedMinutes] = useState<number | ''>('');
 
   // Multiple tasks state (used when isEditing = false)
-  const [commonProjectId, setCommonProjectId] = useState('');
-  const [commonDueDate, setCommonDueDate] = useState('');
-  const [commonAssignedToId, setCommonAssignedToId] = useState('');
   const [taskDrafts, setTaskDrafts] = useState<TaskDraft[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const initialProject = defaultProjectId || projects[0]?.id || '';
-  const eligibleUsers = users.filter((u) => u.role !== 'CLIENT' && u.role !== 'CLIENT_ADMIN');
-  const initialAssignee = eligibleUsers[0]?.id || '';
 
-  const createEmptyDraft = (projId = commonProjectId || initialProject): TaskDraft => ({
+  // Filter eligible users according to role hierarchy:
+  // 1. Clients cannot be assigned internal tasks
+  // 2. Team members cannot assign tasks to Admin or Super Admin
+  const eligibleUsers = users.filter((u) => {
+    if (u.role === 'CLIENT' || u.role === 'CLIENT_ADMIN') return false;
+    if (isTeamMember && (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN')) {
+      return false;
+    }
+    return true;
+  });
+
+  const currentMember = user?.id ? eligibleUsers.find((u) => u.id === user.id) : null;
+  const otherEligibleUsers = eligibleUsers.filter((u) => u.id !== user?.id);
+  const initialAssignee = currentMember?.id || eligibleUsers[0]?.id || '';
+
+  const createEmptyDraft = (projId = initialProject): TaskDraft => ({
     id: `draft_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     title: '',
     description: '',
     projectId: projId,
-    assignedToId: commonAssignedToId || initialAssignee,
+    assignedToId: initialAssignee,
     status: defaultStatus || 'TODO',
     priority: 'MEDIUM',
-    dueDate: commonDueDate || '',
+    dueDate: '',
     allocatedMinutes: 60,
   });
 
@@ -100,7 +113,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setAllocatedMinutes(task.allocatedMinutes ? task.allocatedMinutes : 60);
     } else {
       const defProj = defaultProjectId || projects[0]?.id || '';
-      const defAssignee = eligibleUsers[0]?.id || '';
+      const defAssignee = initialAssignee;
 
       setTitle('');
       setDescription('');
@@ -111,9 +124,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDueDate('');
       setAllocatedMinutes(60);
 
-      setCommonProjectId(defProj);
-      setCommonDueDate('');
-      setCommonAssignedToId(defAssignee);
       setTaskDrafts([
         {
           id: `draft_1`,
@@ -158,22 +168,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setTaskDrafts((prev) =>
       prev.map((draft, i) => (i === index ? { ...draft, ...updates } : draft))
     );
-  };
-
-  // Bulk actions for multiple mode
-  const applyCommonProjectToAll = (newProjId: string) => {
-    setCommonProjectId(newProjId);
-    setTaskDrafts((prev) => prev.map((d) => ({ ...d, projectId: newProjId })));
-  };
-
-  const applyCommonDueDateToAll = (newDate: string) => {
-    setCommonDueDate(newDate);
-    setTaskDrafts((prev) => prev.map((d) => ({ ...d, dueDate: newDate })));
-  };
-
-  const applyCommonAssigneeToAll = (newAssigneeId: string) => {
-    setCommonAssignedToId(newAssigneeId);
-    setTaskDrafts((prev) => prev.map((d) => ({ ...d, assignedToId: newAssigneeId })));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -256,40 +250,23 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         setError(`${prefix}Description is required.`);
         return;
       }
-      const itemProj = d.projectId || commonProjectId;
-      if (!itemProj) {
+      if (!d.projectId) {
         setError(`${prefix}Please select an associated project.`);
         return;
       }
-      if (!isClient) {
-        const itemAssignee = d.assignedToId || commonAssignedToId;
-        if (!itemAssignee) {
-          setError(`${prefix}Please select an assigned user.`);
-          return;
-        }
-      }
-      if (!d.priority) {
-        setError(`${prefix}Please select a priority.`);
+      if (isAdmin && !d.assignedToId) {
+        setError(`${prefix}Please select an assigned user.`);
         return;
       }
-      const itemDue = d.dueDate || commonDueDate;
-      if (!itemDue) {
-        setError(`${prefix}Due date is required.`);
+      if (!d.dueDate) {
+        setError(`${prefix}Deadline is required.`);
         return;
       }
       if (!isClient) {
         if (d.allocatedMinutes === '' || Number(d.allocatedMinutes) <= 0) {
-          setError(`${prefix}Target allocated duration (minutes) is required.`);
+          setError(`${prefix}Est. Time (minutes) is required.`);
           return;
         }
-      }
-      if (!d.status) {
-        setError(`${prefix}Please select a status.`);
-        return;
-      }
-      if (isTeamMember && (d.status === 'COMPLETED' || d.status === 'REVIEW')) {
-        setError(`${prefix}Team members cannot directly mark tasks as In Review or Completed.`);
-        return;
       }
     }
 
@@ -297,18 +274,21 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     try {
       const payloads = taskDrafts.map((d) => {
         const allocatedNum = d.allocatedMinutes !== '' ? Number(d.allocatedMinutes) : null;
-        const finalProj = d.projectId || commonProjectId || initialProject;
-        const finalDue = d.dueDate || commonDueDate;
-        const finalAssignee = isClient ? undefined : (d.assignedToId || commonAssignedToId || undefined);
+        const finalProj = d.projectId || initialProject;
+        const finalAssignee = isClient
+          ? undefined
+          : isAdmin
+          ? (d.assignedToId || undefined)
+          : (d.assignedToId || currentMember?.id || user?.id || undefined);
 
         return {
           title: d.title.trim(),
           description: d.description.trim(),
           projectId: finalProj,
           assignedToId: finalAssignee,
-          status: isClient ? ('TODO' as TaskStatus) : d.status,
-          priority: d.priority,
-          dueDate: normalizeDateToDayEnd(finalDue),
+          status: isClient ? ('TODO' as TaskStatus) : (d.status || 'TODO'),
+          priority: d.priority || 'MEDIUM',
+          dueDate: normalizeDateToDayEnd(d.dueDate),
           allocatedMinutes: allocatedNum,
         };
       });
@@ -414,6 +394,32 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
         )}
 
+        {/* Bulk Sheet Import Option Banner (Task 10) */}
+        {!isEditing && !isClient && onOpenImport && (
+          <div className="p-3.5 bg-gold-50/80 border border-gold-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-gold-100 rounded-lg border border-gold-300 text-gold-700 shrink-0">
+                <FileSpreadsheet className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-black">Ek mahine ya lambe samay ke tasks ek sath add karne hain?</div>
+                <div className="text-[11px] text-black/70 font-medium">Excel ya CSV sheet upload karke sare task ek sath portal pe import karein.</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenImport();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gold-100 text-black text-xs font-bold rounded-lg border border-gold-400 transition-colors shrink-0 cursor-pointer shadow-xs"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-gold-700" />
+              <span>Import from Sheet</span>
+            </button>
+          </div>
+        )}
+
         {/* ============================================================ */}
         {/* EDITING AN EXISTING TASK                                     */}
         {/* ============================================================ */}
@@ -480,7 +486,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   className="w-full px-3.5 py-2 text-sm bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 focus:border-gold-500 cursor-pointer"
                 >
                   <option value="" disabled>Select Assignee *</option>
-                  {eligibleUsers.map((u) => (
+                  {currentMember && (
+                    <option value={currentMember.id}>
+                      Assign to Myself
+                    </option>
+                  )}
+                  {otherEligibleUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name} ({u.role.replace('_', ' ')})
                     </option>
@@ -576,71 +587,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         {/* ============================================================ */}
         {!isEditing && (
           <div className="space-y-4">
-            {/* Quick Defaults Bar */}
-            <div className="p-3.5 bg-[#FAF7F2] border border-gold-300 rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-black">
-                  <Sparkles className="h-3.5 w-3.5 text-gold-700" />
-                  <span>Quick Defaults for All Tasks</span>
-                </div>
-                <span className="text-[11px] text-neutral-500">
-                  Settings apply to all new tasks
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-neutral-700 mb-1">
-                    Project (All Tasks) <span className="text-neutral-400 font-normal lowercase">(Optional)</span>
-                  </label>
-                  <select
-                    value={commonProjectId}
-                    onChange={(e) => applyCommonProjectToAll(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
-                  >
-                    <option value="">Keep per-task or Select Project</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-neutral-700 mb-1">
-                    Common Due Date <span className="text-neutral-400 font-normal lowercase">(Optional)</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={commonDueDate}
-                    onChange={(e) => applyCommonDueDateToAll(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500"
-                  />
-                </div>
-
-                {!isClient && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-neutral-700 mb-1">
-                      Common Assignee <span className="text-neutral-400 font-normal lowercase">(Optional)</span>
-                    </label>
-                    <select
-                      value={commonAssignedToId}
-                      onChange={(e) => applyCommonAssigneeToAll(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-gold-300 rounded-lg text-black font-semibold focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
-                    >
-                      <option value="">Keep per-task or Select Assignee</option>
-                      {eligibleUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} ({u.role.replace('_', ' ')})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-            </div>
-
             {/* Task Item Cards List */}
             <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
               {taskDrafts.map((draft, idx) => (
@@ -714,7 +660,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   </div>
 
                   {/* Row of metadata inputs - All Mandatory */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+                  <div className={`grid grid-cols-1 gap-2 pt-1 ${isAdmin ? 'sm:grid-cols-2 lg:grid-cols-4' : !isClient ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
                         Project <span className="text-gold-700">*</span>
@@ -734,7 +680,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                       </select>
                     </div>
 
-                    {!isClient && (
+                    {isAdmin && (
                       <div>
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
                           Assignee <span className="text-gold-700">*</span>
@@ -746,7 +692,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                           className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
                         >
                           <option value="" disabled>Select Assignee *</option>
-                          {eligibleUsers.map((u) => (
+                          {currentMember && (
+                            <option value={currentMember.id}>
+                              Assign to Myself
+                            </option>
+                          )}
+                          {otherEligibleUsers.map((u) => (
                             <option key={u.id} value={u.id}>
                               {u.name}
                             </option>
@@ -757,24 +708,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
-                        Priority <span className="text-gold-700">*</span>
-                      </label>
-                      <select
-                        required
-                        value={draft.priority}
-                        onChange={(e) => updateTaskDraft(idx, { priority: e.target.value as TaskPriority })}
-                        className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
-                      >
-                        <option value="LOW">Low</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="HIGH">High</option>
-                        <option value="URGENT">Urgent</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
-                        Due Date <span className="text-gold-700">*</span>
+                        Deadline <span className="text-gold-700">*</span>
                       </label>
                       <input
                         type="date"
@@ -784,30 +718,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                         className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500"
                       />
                     </div>
-                  </div>
 
-                  {!isClient && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-gold-100/60">
+                    {!isClient && (
                       <div>
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
-                          Status <span className="text-gold-700">*</span>
-                        </label>
-                        <select
-                          required
-                          value={draft.status}
-                          onChange={(e) => updateTaskDraft(idx, { status: e.target.value as TaskStatus })}
-                          className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer"
-                        >
-                          <option value="TODO">To Do</option>
-                          <option value="IN_PROGRESS">In Progress</option>
-                          <option value="REVIEW">In Review</option>
-                          <option value="COMPLETED">Completed</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
-                          Allocated Focus (Minutes) <span className="text-gold-700">*</span>
+                          Est. Time <span className="text-gold-700">*</span>
                         </label>
                         <input
                           type="number"
@@ -824,8 +739,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                           className="w-full px-2 py-1 text-xs bg-white border border-gold-300 rounded-lg text-black font-medium focus:outline-none focus:ring-1 focus:ring-gold-500"
                         />
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -842,8 +757,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
         )}
 
-        {/* Actions Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-gold-200">
+        {/* Actions Footer - sticky so it is never cut off */}
+        <div className="sticky bottom-0 bg-[#FAF7F2] -mx-5 -mb-4 sm:-mx-6 px-5 sm:px-6 py-3.5 border-t border-gold-300 mt-4 z-10 shadow-xs flex items-center justify-between">
           <div>
             {!isEditing && taskDrafts.length > 1 && (
               <span className="text-xs font-bold text-neutral-700 bg-gold-100/70 border border-gold-300 px-2.5 py-1 rounded-lg">

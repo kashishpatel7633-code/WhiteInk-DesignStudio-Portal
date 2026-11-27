@@ -685,7 +685,7 @@ class DatabaseService {
         prisma.chatMessage.findMany().catch((err) => { console.warn('Prisma load chatMessages err:', err?.message); return []; }),
         prisma.systemSettings.findFirst().catch((err) => { console.warn('Prisma load settings err:', err?.message); return null; }),
         prisma.employeeScheduleOverride.findMany().catch((err) => { console.warn('Prisma load scheduleOverrides err:', err?.message); return []; }),
-        prisma.pushSubscriptions?.findMany().catch((err: any) => { console.warn('Prisma load pushSubscriptions err:', err?.message); return []; }) || (prisma as any).pushSubscription?.findMany().catch((err: any) => { console.warn('Prisma load pushSubscription err:', err?.message); return []; }) || [],
+        prisma.pushSubscription.findMany().catch((err) => { console.warn('Prisma load pushSubscription err:', err?.message); return []; }),
         prisma.accessRequest.findMany().catch((err) => { console.warn('Prisma load accessRequests err:', err?.message); return []; }),
         prisma.issuedCredential.findMany().catch((err) => { console.warn('Prisma load issuedCredentials err:', err?.message); return []; }),
         prisma.meeting.findMany().catch((err) => { console.warn('Prisma load meetings err:', err?.message); return []; }),
@@ -840,6 +840,14 @@ class DatabaseService {
             } as GoogleIntegrationRecord)
           : null,
       };
+
+      // Ensure issued credentials emails match user emails and vice versa
+      this.data.issuedCredentials.forEach((cred) => {
+        const u = this.data.users.find((user) => user.id === cred.userId);
+        if (u && cred.email.toLowerCase() !== u.email.toLowerCase()) {
+          cred.email = u.email;
+        }
+      });
 
       this.recalculateAllProjectProgress();
       this.ensureClientAdmins();
@@ -1194,6 +1202,21 @@ class DatabaseService {
           data: updates as any,
         })
         .catch(() => {});
+    }
+
+    if (updates.email) {
+      const cred = this.data.issuedCredentials.find((c) => c.userId === id);
+      if (cred) {
+        cred.email = updates.email;
+        if (prisma && this.isPrismaActive) {
+          (prisma as any).issuedCredential
+            ?.update({
+              where: { userId: id },
+              data: { email: updates.email },
+            })
+            .catch(() => {});
+        }
+      }
     }
 
     return this.data.users[index];
@@ -2592,7 +2615,9 @@ class DatabaseService {
     const timeLogs = this.getTaskTimeLogs({ userId, date });
     const attendance = this.getTodayAttendance(userId, date);
 
-    const allAssignedTasks = this.data.tasks.filter((t) => t.assignedToId === userId);
+    const allAssignedTasks = this.data.tasks.filter(
+      (t) => t.assignedToId === userId || t.createdById === userId
+    );
     const allAssignedTodos = (this.data.todos || []).filter((t) => t.assignedToId === userId || t.createdById === userId);
 
     const taskMap = new Map<string, any>();
@@ -3196,7 +3221,7 @@ class DatabaseService {
   }
 
   public getAllTeamMembersWorkload() {
-    const teamMembers = this.data.users.filter((u) => u.role !== 'CLIENT');
+    const teamMembers = this.data.users.filter((u) => u.role !== 'CLIENT' && (u.role as string) !== 'CLIENT_ADMIN');
     return teamMembers.map((u) => this.getTeamMemberWorkload(u.id)!);
   }
 

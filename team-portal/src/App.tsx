@@ -7,6 +7,7 @@ import {
   Project,
   User,
   api,
+  soundAlerts,
   triggerLocalNotification,
   initAndRegisterFcmToken,
   requestPushPermission,
@@ -102,6 +103,7 @@ function TeamPortalMain() {
           if (payload.entity === 'notification' && payload.data) {
             const notif = payload.data;
             if (notif.userId === user.id) {
+              soundAlerts.playNotificationSound();
               triggerLocalNotification(notif.title || 'White Ink Design Studio', {
                 body: notif.message,
                 tag: notif.id,

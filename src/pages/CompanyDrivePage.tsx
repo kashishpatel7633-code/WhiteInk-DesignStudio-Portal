@@ -7,14 +7,9 @@ import {
   Copy,
   Check,
   Folder,
-  Layers,
-  Sparkles,
   FileCheck2,
-  FolderArchive,
-  BookOpen,
   ArrowRight,
   ShieldCheck,
-  AlertCircle,
   Settings,
 } from 'lucide-react';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -66,33 +61,6 @@ export const CompanyDrivePage: React.FC<CompanyDrivePageProps> = ({ onNavigate }
   };
 
   const isStaff = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
-
-  const folderCategories = [
-    {
-      title: 'Client Projects & Handovers',
-      desc: 'Final deliverables, client review assets, source files, and approval packages indexed by client organisation.',
-      icon: Layers,
-      tag: 'Projects',
-    },
-    {
-      title: 'Brand Book & Design Kit',
-      desc: 'White Ink Design Studio typography, high-resolution vector logos, presentation decks, and brand styling guidelines.',
-      icon: Sparkles,
-      tag: 'Brand Assets',
-    },
-    {
-      title: 'Raw Creative Production',
-      desc: 'Figma workspace backups, Blender 3D scene files, Motion Graphics templates, and high-bitrate raw renders.',
-      icon: FolderArchive,
-      tag: 'Workfiles',
-    },
-    {
-      title: 'Standard Operating Procedures',
-      desc: 'Studio execution blueprints, project kickoff checklists, client intake templates, and internal guidelines.',
-      icon: BookOpen,
-      tag: 'Documentation',
-    },
-  ];
 
   if (loading) {
     return (
@@ -209,54 +177,6 @@ export const CompanyDrivePage: React.FC<CompanyDrivePageProps> = ({ onNavigate }
               </span>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Directory Structure & Guidelines */}
-      <div>
-        <div className="mb-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-[#1C1917]">
-            Drive Directory Structure & Organization
-          </h3>
-          <p className="text-xs text-[#78716C] mt-0.5">
-            Follow standard studio filing conventions when storing assets and deliverables.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {folderCategories.map((cat, idx) => {
-            const Icon = cat.icon;
-            return (
-              <div
-                key={idx}
-                className="bg-white p-5 rounded-2xl border border-[#EDE7DD] shadow-2xs hover:border-[#DFD5C6] transition-all flex flex-col justify-between"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="p-2 bg-[#FAF4EC] rounded-xl text-[#BA954F] border border-[#EAE0D0]">
-                      <Icon className="h-4 w-4 stroke-[2]" />
-                    </div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#FAF7F2] text-[#78716C] border border-[#EDE7DD]">
-                      {cat.tag}
-                    </span>
-                  </div>
-                  <h4 className="text-sm font-bold text-[#1C1917]">{cat.title}</h4>
-                  <p className="text-xs text-[#57534E] leading-relaxed">{cat.desc}</p>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-[#F5ECE0] flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#BA954F]">Directory #{idx + 1}</span>
-                  <button
-                    type="button"
-                    onClick={handleOpenDrive}
-                    className="text-[11px] font-bold text-[#1C1917] hover:text-[#BA954F] inline-flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    Browse in Drive &rarr;
-                  </button>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </div>
 

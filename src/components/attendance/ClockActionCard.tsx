@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Attendance, Break } from '../../types';
 import { api } from '../../services/api';
+import { soundAlerts } from '../../utils/soundAlerts';
 import { AttendanceStatusBadge } from './AttendanceStatusBadge';
 import { Periodic15MinAlarm } from './Periodic15MinAlarm';
 import { EodReportModal } from './EodReportModal';
@@ -328,6 +329,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.startBreak({ breakType });
+      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to start break.');
@@ -341,6 +343,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.endBreak();
+      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to end break.');
@@ -351,12 +354,17 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
 
   const handleStartOvertime = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedReason = overtimeReason.trim();
+    if (!trimmedReason) {
+      setActionError('Please enter a note / reason for your overtime work.');
+      return;
+    }
     setIsProcessing(true);
     setActionError(null);
     try {
       const selectedTask = userTasks.find((t) => t.id === overtimeTaskId);
       await api.startOvertime({
-        reason: overtimeReason.trim() || 'Work from home / Late night work',
+        reason: trimmedReason,
         taskId: overtimeTaskId || undefined,
         taskTitle: selectedTask?.title || undefined,
       });
@@ -373,11 +381,16 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
 
   const handleEndOvertime = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedReason = overtimeReason.trim();
+    if (!trimmedReason) {
+      setActionError('Please enter a note / work summary before finishing overtime.');
+      return;
+    }
     setIsProcessing(true);
     setActionError(null);
     try {
       await api.endOvertime({
-        reason: overtimeReason.trim() || undefined,
+        reason: trimmedReason,
       });
       setShowEndOvertimeModal(false);
       setOvertimeReason('');
@@ -1118,10 +1131,11 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  What are you working on? <span className="text-neutral-400 font-normal">(Optional note)</span>
+                  What are you working on? <span className="text-[#9E2A2B]">*</span>
                 </label>
                 <input
                   type="text"
+                  required
                   value={overtimeReason}
                   onChange={(e) => setOvertimeReason(e.target.value)}
                   placeholder="e.g., Client revision, urgent 3D elevation renders..."
@@ -1166,8 +1180,8 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               <button
                 type="button"
                 onClick={() => handleStartOvertime()}
-                disabled={isProcessing}
-                className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs"
+                disabled={isProcessing || !overtimeReason.trim()}
+                className="btn-gold-primary px-5 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
                 <span>{isProcessing ? 'Starting...' : 'Start Session'}</span>
@@ -1197,10 +1211,11 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Work Summary / Accomplished <span className="text-neutral-400 font-normal">(Optional)</span>
+                Work Summary / Accomplished <span className="text-[#9E2A2B]">*</span>
               </label>
               <textarea
                 rows={2}
+                required
                 value={overtimeReason}
                 onChange={(e) => setOvertimeReason(e.target.value)}
                 placeholder="e.g., Completed all pending floor plan revisions..."
@@ -1220,8 +1235,8 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               <button
                 type="button"
                 onClick={() => handleEndOvertime()}
-                disabled={isProcessing}
-                className="px-5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
+                disabled={isProcessing || !overtimeReason.trim()}
+                className="px-5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>{isProcessing ? 'Saving...' : 'Finish Overtime'}</span>

@@ -1,8 +1,8 @@
 import React, { useState, useRef } from 'react';
+import { Modal } from '../common/Modal';
 import { HandoverDocument, User } from '../../types';
 import { api } from '../../services/api';
 import {
-  X,
   FileText,
   Upload,
   Download,
@@ -168,30 +168,23 @@ export const HandoverDocsModal: React.FC<HandoverDocsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in">
-      <div className="bg-[#FAF7F0] border border-[#DCD3C1] w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3D9C6] bg-white">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#BA954F]/10 border border-[#BA954F]/30 flex items-center justify-center text-[#BA954F]">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[#1E1B18]">Project Documentation</h2>
-              <p className="text-xs text-[#7A7162] truncate max-w-md">{projectName}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-black/50 hover:text-black rounded-lg hover:bg-gold-100 transition-colors cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Content Area */}
-        <div className="p-6 overflow-y-auto space-y-6">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Project Documentation"
+      subtitle={projectName}
+      maxWidth="2xl"
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-2 text-xs font-bold text-[#2D2418] hover:bg-gold-100 rounded-lg border border-[#DCD3C1] transition-colors cursor-pointer"
+        >
+          Close
+        </button>
+      }
+    >
+      <div className="space-y-6">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -370,19 +363,7 @@ export const HandoverDocsModal: React.FC<HandoverDocsModalProps> = ({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-3.5 bg-white border-t border-[#E3D9C6] flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-[#2D2418] hover:bg-gold-100 rounded-lg border border-[#DCD3C1] transition-colors cursor-pointer"
-          >
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
