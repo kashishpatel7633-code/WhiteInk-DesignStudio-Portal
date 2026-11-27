@@ -1,45 +1,73 @@
 @import "tailwindcss";
 
 @theme {
-  --color-gold-50: #FAF7F0;
+  --color-gold-50: #FAF8F4;
   --color-gold-100: #F5EFE6;
-  --color-gold-200: #EAE0D0;
+  --color-gold-200: #EAE4D7;
   --color-gold-300: #D8C6AD;
-  --color-gold-400: #B89242;
-  --color-gold-500: #BA954F;
-  --color-gold-600: #A17B2F;
-  --color-gold-700: #73551A;
+  --color-gold-400: #C89B3C;
+  --color-gold-500: #C89B3C;
+  --color-gold-600: #B08427;
+  --color-gold-700: #8F6918;
   --color-gold-800: #574013;
   --color-gold-900: #3B2A0B;
   --color-gold-950: #24180A;
 
-  /* Remap indigo and blue to warm gold to eliminate leftover default SaaS theme colors */
-  --color-indigo-50: #FAF7F0;
+  /* Remap indigo and blue to luxury gold */
+  --color-indigo-50: #FAF8F4;
   --color-indigo-100: #F5EFE6;
-  --color-indigo-200: #EAE0D0;
+  --color-indigo-200: #EAE4D7;
   --color-indigo-300: #D8C6AD;
-  --color-indigo-400: #B89242;
-  --color-indigo-500: #BA954F;
-  --color-indigo-600: #A17B2F;
-  --color-indigo-700: #73551A;
+  --color-indigo-400: #C89B3C;
+  --color-indigo-500: #C89B3C;
+  --color-indigo-600: #B08427;
+  --color-indigo-700: #8F6918;
   --color-indigo-800: #574013;
   --color-indigo-900: #3B2A0B;
   --color-indigo-950: #24180A;
 
-  --color-blue-50: #FAF7F0;
+  --color-blue-50: #FAF8F4;
   --color-blue-100: #F5EFE6;
-  --color-blue-200: #EAE0D0;
+  --color-blue-200: #EAE4D7;
   --color-blue-300: #D8C6AD;
-  --color-blue-400: #B89242;
-  --color-blue-500: #BA954F;
-  --color-blue-600: #A17B2F;
-  --color-blue-700: #73551A;
+  --color-blue-400: #C89B3C;
+  --color-blue-500: #C89B3C;
+  --color-blue-600: #B08427;
+  --color-blue-700: #8F6918;
   --color-blue-800: #574013;
   --color-blue-900: #3B2A0B;
 
-  --font-serif: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-script: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Heebo", "Noto Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Heebo", "Noto Sans Arabic", system-ui, sans-serif;
+  --font-script: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+/* =============================
+   Luxury Gold & Charcoal Tokens
+   ============================= */
+:root {
+  --bg-primary: #FAF8F4;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F4EFE6;
+  --accent-gold: #C89B3C;
+  --accent-gold-hover: #B08427;
+  --accent-gold-text: #8F6918;
+  --accent-gold-soft: rgba(200, 155, 60, 0.14);
+  --accent-gradient: linear-gradient(135deg, #C89B3C 0%, #A67B20 100%);
+  --text-primary: #2B2B33;
+  --text-secondary: #5A5B66;
+  --text-muted: #6C6D78;
+  --border: #EAE4D7;
+  --input-border: #7B8AA0;
+  --status-success: #16A34A;
+  --status-success-text: #157B3B;
+  --status-warning: #F59E0B;
+  --status-warning-text: #935F06;
+  --status-danger: #EF4444;
+  --status-danger-text: #B93232;
+  --status-info: #2563EB;
+  --hero-shadow: 0 2px 8px rgba(43, 43, 51, 0.04), 0 6px 20px rgba(200, 155, 60, 0.06);
+  --logo-pill-shadow: 0 2px 10px rgba(200, 155, 60, 0.18);
 }
 
 @layer base {
@@ -47,32 +75,114 @@
     font-family: var(--font-sans);
   }
 
-  body {
-    background-color: #FAF7F2;
-    color: #1C1917;
-    font-family: var(--font-sans);
+  html {
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Custom scrollbar in warm metallic gold and ivory */
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1 {
+    font-size: 1.875rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+
+  h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  h3 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #FAF7F2;
+    background: var(--bg-primary);
   }
   ::-webkit-scrollbar-thumb {
-    background: #D8C6AD;
+    background: var(--border);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #BA954F;
+    background: var(--accent-gold);
   }
 }
 
-/* Subtle, smooth keyframe animations */
+/* =============================
+   Motion & Animation System
+   ============================= */
+@keyframes crmPageFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes crmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes crmBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes crmModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes goldFadeIn {
   from {
     opacity: 0;
@@ -96,24 +206,90 @@
   }
 }
 
+.crm-page-fade {
+  animation: crmPageFade 0.28s ease both;
+}
+
+.wa-switcher-dropdown,
+.crm-pop-in {
+  animation: crmPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.crm-backdrop-fade {
+  animation: crmBackdropFade 0.2s ease both;
+}
+
+.crm-modal-pop {
+  animation: crmModalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.2s ease both;
+}
+
 .animate-gold-fade-in {
   animation: goldFadeIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Interactive micro-interaction utility classes */
+/* =============================
+   Shell, Cards & Micro-interactions
+   ============================= */
+.eyebrow {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.crm-hero-bar {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent-gold);
+  border-radius: 16px;
+  box-shadow: var(--hero-shadow);
+}
+
+.crm-topbar-controls {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.crm-tab-btn {
+  border-radius: 9px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.crm-tab-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(200, 155, 60, 0.15);
+}
+
 .card-hover-lift {
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
 }
 .card-hover-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px -4px rgba(186, 149, 79, 0.14), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
+  transform: translateY(-1px);
+  border-color: rgba(200, 155, 60, 0.45);
+  box-shadow: 0 4px 12px rgba(200, 155, 60, 0.15);
 }
 
 .btn-hover-lift {
-  transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease, background-color 150ms ease;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms ease,
+    opacity 150ms ease,
+    background-color 150ms ease;
 }
 .btn-hover-lift:hover {
   transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(200, 155, 60, 0.18);
 }
 .btn-hover-lift:active {
   transform: translateY(0);
@@ -123,62 +299,55 @@
    White Ink Design Studio Tokens
    ============================= */
 @layer utilities {
-  /* Page background */
-  .bg-page { background-color: #FAF7F2; }
-  /* Card / surface background */
-  .bg-card { background-color: #FFFFFF; }
-  
-  /* Primary metallic bronze gold */
-  .text-primary { color: #BA954F; }
-  .bg-primary { background-color: #BA954F; }
-  .border-primary { border-color: #BA954F; }
-  .hover-primary:hover { color: #A17B2F; background-color: #F5EFE6; }
+  .bg-page { background-color: var(--bg-primary); }
+  .bg-card { background-color: var(--bg-card); }
 
-  /* Typography helpers */
+  .text-primary { color: var(--accent-gold); }
+  .bg-primary { background-color: var(--accent-gold); }
+  .border-primary { border-color: var(--accent-gold); }
+  .hover-primary:hover { color: var(--accent-gold-hover); background-color: var(--accent-gold-soft); }
+
   .font-brand-display { font-family: var(--font-serif); }
   .font-brand-script { font-family: var(--font-script); }
 
-  /* Headings & Text */
-  .text-heading { color: #1C1917; }
-  .text-body { color: #292524; }
-  .text-muted { color: #78716C; }
+  .text-heading { color: var(--text-primary); }
+  .text-body { color: var(--text-secondary); }
+  .text-muted { color: var(--text-muted); }
 
-  /* Button styling matching the reference */
   .btn-gold-primary,
   .btn-primary,
   .primary-cta {
-    background-color: #BA954F;
+    background: var(--accent-gradient);
     color: #FFFFFF;
     font-weight: 600;
-    box-shadow: 0 2px 8px -1px rgba(186, 149, 79, 0.28);
-    transition: all 180ms ease;
+    box-shadow: 0 2px 8px -1px rgba(200, 155, 60, 0.28);
+    transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .btn-gold-primary:hover,
   .btn-primary:hover,
   .primary-cta:hover {
-    background-color: #A17B2F;
-    box-shadow: 0 4px 12px -1px rgba(186, 149, 79, 0.38);
+    filter: brightness(1.04);
+    box-shadow: 0 4px 12px rgba(200, 155, 60, 0.32);
   }
 
   .btn-gold-secondary {
-    background-color: #FFFFFF;
-    color: #443B30;
-    border: 1px solid #DFD5C6;
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
     font-weight: 600;
     transition: all 180ms ease;
   }
   .btn-gold-secondary:hover {
-    background-color: #FAF7F2;
-    border-color: #BA954F;
-    color: #BA954F;
+    background-color: var(--bg-subtle);
+    border-color: var(--accent-gold);
+    color: var(--accent-gold-text);
   }
 
-  /* Legacy utility bindings */
-  .border-subtle { border-color: #EDE7DD; }
+  .border-subtle { border-color: var(--border); }
   .card-surface {
-    background-color: #FFFFFF;
-    border: 1px solid #EDE7DD;
-    box-shadow: 0 2px 10px -2px rgba(186, 149, 79, 0.06), 0 1px 3px rgba(0, 0, 0, 0.02);
+    background-color: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--hero-shadow);
     border-radius: 1rem;
   }
 }
@@ -189,39 +358,39 @@
 @layer utilities {
   .title {
     font-family: var(--font-serif);
-    font-size: 2.25rem;
-    line-height: 2.5rem;
+    font-size: 1.875rem;
+    line-height: 2.25rem;
     font-weight: 700;
-    color: #1C1917;
-    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    letter-spacing: -0.025em;
   }
   .section-heading {
     font-family: var(--font-serif);
-    font-size: 1.5rem;
-    line-height: 2rem;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
     font-weight: 700;
-    color: #1C1917;
+    color: var(--text-primary);
     letter-spacing: -0.01em;
   }
   .body {
     font-size: 0.9375rem;
     line-height: 1.5rem;
-    color: #292524;
+    color: var(--text-secondary);
   }
   .muted {
     font-size: 0.875rem;
-    color: #78716C;
+    color: var(--text-muted);
   }
   .table-header {
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #57534E;
+    color: var(--text-muted);
   }
   .form-label {
     font-size: 0.8125rem;
     font-weight: 600;
-    color: #292524;
+    color: var(--text-secondary);
   }
 }

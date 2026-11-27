@@ -293,22 +293,6 @@ export const TasksPage: React.FC<TasksPageProps> = ({
                     </button>
                 )}
 
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFocusTimerTask(task);
-                      setIsFocusTimerOpen(true);
-                    }}
-                    className="px-3 py-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#FAF4EC]/80 border border-[#EDE3D4] rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                    title="Start LeetCode-style Focus Timer with Alarm"
-                  >
-                    <Timer className="h-3.5 w-3.5" />
-                    <span>Focus Timer</span>
-                  </button>
-                )}
-
                 {isClient ? (
                   <StatusBadge status={task.status} size="sm" />
                 ) : user?.role === 'TEAM_MEMBER' ? (
@@ -336,36 +320,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({
                         Client Approved
                       </span>
                     )}
-                    <select
-                      value={task.status}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => handleQuickStatusChange(task.id, e.target.value as TaskStatus)}
-                      disabled={task.status === 'REVIEW' || task.status === 'COMPLETED'}
-                      className="text-xs font-semibold py-1.5 px-2.5 rounded-xl border border-[#DFD5C6] bg-white text-[#1C1917] focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
-                    >
-                      <option value="TODO">To Do</option>
-                      <option value="IN_PROGRESS">In Progress</option>
-                      {task.status === 'REVIEW' && <option value="REVIEW" disabled>In Review</option>}
-                      {task.status === 'COMPLETED' && <option value="COMPLETED" disabled>Completed</option>}
-                      {task.status === 'REVISION_REQUESTED' && <option value="REVISION_REQUESTED">Revision Requested</option>}
-                    </select>
                   </div>
-                ) : (
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <select
-                      value={task.status}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => handleQuickStatusChange(task.id, e.target.value as TaskStatus)}
-                      className="text-xs font-semibold py-1.5 px-2.5 rounded-xl border border-[#DFD5C6] bg-white text-[#1C1917] focus:outline-none focus:ring-1 focus:ring-[#BA954F] cursor-pointer shadow-2xs"
-                    >
-                      <option value="TODO">To Do</option>
-                      <option value="IN_PROGRESS">In Progress</option>
-                      <option value="REVIEW">In Review</option>
-                      <option value="COMPLETED">Completed</option>
-                      <option value="REVISION_REQUESTED">Revision Requested</option>
-                    </select>
-                  </div>
-                )}
+                ) : null}
 
                 {canManage && (
                   <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>

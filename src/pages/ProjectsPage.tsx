@@ -288,7 +288,6 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <StatusBadge status={project.status} size="sm" />
-                    {!isClient && <PriorityBadge priority={project.priority} size="sm" />}
                   </div>
 
                   {canManage && (
@@ -320,28 +319,29 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                   )}
                 </div>
 
-                {/* Project Title & Client */}
-                <div>
-                  <h3
-                    onClick={() => onNavigateToProject(project.id)}
-                    className="text-base font-bold text-[#1C1917] group-hover:text-[#BA954F] transition-colors cursor-pointer line-clamp-1"
-                  >
-                    {project.name}
-                  </h3>
-                  <p className="text-xs text-[#78716C] flex items-center gap-1.5 mt-1 font-normal">
-                    <Building2 className="h-3.5 w-3.5 text-[#BA954F] shrink-0" />
-                    <span className="font-semibold text-[#1C1917] truncate">
-                      {project.client?.company || project.client?.name || 'Client Org'}
-                    </span>
-                  </p>
-                </div>
+                {/* Project Title & Client (same line, company on right) + Description */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3
+                      onClick={() => onNavigateToProject(project.id)}
+                      className="text-base font-bold text-[#1C1917] group-hover:text-[#BA954F] transition-colors cursor-pointer line-clamp-1 min-w-0"
+                    >
+                      {project.name}
+                    </h3>
+                    <p className="text-xs text-[#78716C] flex items-center gap-1 font-normal shrink-0 max-w-[45%]">
+                      <Building2 className="h-3.5 w-3.5 text-[#BA954F] shrink-0" />
+                      <span className="font-semibold text-[#1C1917] truncate">
+                        {project.client?.company || project.client?.name || 'Client Org'}
+                      </span>
+                    </p>
+                  </div>
 
-                {/* Description */}
-                {project.description && (
-                  <p className="text-xs text-[#57534E] line-clamp-2 leading-relaxed font-normal">
-                    {project.description}
-                  </p>
-                )}
+                  {project.description && (
+                    <p className="text-xs text-[#57534E] line-clamp-2 leading-relaxed font-normal">
+                      {project.description}
+                    </p>
+                  )}
+                </div>
 
                 {/* Progress bar */}
                 <div className="space-y-1.5 pt-1">

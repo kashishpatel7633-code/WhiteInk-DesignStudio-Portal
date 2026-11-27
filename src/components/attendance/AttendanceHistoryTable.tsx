@@ -123,7 +123,6 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
       'Clock Out / Early Reason',
       'Total Working (mins)',
       'Total Break (mins)',
-      'Effective Working (mins)',
       'Status',
     ];
 
@@ -136,7 +135,6 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
       (r.clockOutReason || r.earlyClockOutReason) ? `"${(r.clockOutReason || r.earlyClockOutReason || '').replace(/"/g, '""')}"` : 'N/A',
       r.totalWorkingMinutes || 0,
       r.totalBreakMinutes || 0,
-      r.effectiveWorkingMinutes || 0,
       r.status,
     ]);
 
@@ -245,7 +243,6 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
               <th className="py-3.5 px-4">Clock Out</th>
               <th className="py-3.5 px-4">Total Work</th>
               <th className="py-3.5 px-4">Total Break</th>
-              <th className="py-3.5 px-4">Effective Hours</th>
               <th className="py-3.5 px-4">Status</th>
               <th className="py-3.5 px-4 text-right">Details</th>
             </tr>
@@ -253,7 +250,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
           <tbody className="divide-y divide-[#EDE7DD]">
             {isLoading ? (
               <tr>
-                <td colSpan={showUserColumn ? 9 : 8} className="py-12 text-center text-neutral-500">
+                <td colSpan={showUserColumn ? 8 : 7} className="py-12 text-center text-neutral-500">
                   <div className="inline-flex items-center gap-2 font-medium">
                     <div className="w-4 h-4 border-2 border-[#BA954F] border-t-transparent rounded-full animate-spin" />
                     <span>Loading attendance records...</span>
@@ -262,7 +259,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
               </tr>
             ) : records.length === 0 ? (
               <tr>
-                <td colSpan={showUserColumn ? 9 : 8} className="py-12 text-center text-neutral-500">
+                <td colSpan={showUserColumn ? 8 : 7} className="py-12 text-center text-neutral-500">
                   <AlertCircle className="h-8 w-8 text-[#BA954F] mx-auto mb-2 opacity-60" />
                   <p className="font-serif text-base font-bold text-neutral-900">No attendance records found</p>
                   <p className="text-xs text-neutral-400 mt-0.5">
@@ -305,7 +302,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
                         </td>
                       )}
 
-                      <td className="py-3.5 px-4 font-mono text-neutral-800 whitespace-nowrap">
+                      <td className="py-3.5 px-4 tabular-nums text-neutral-800 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span>{formatShortTime(record.clockIn)}</span>
                           {record.clockInReason && (
@@ -319,7 +316,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono text-neutral-800 whitespace-nowrap">
+                      <td className="py-3.5 px-4 tabular-nums text-neutral-800 whitespace-nowrap">
                         {record.clockOut ? (
                           <div className="flex items-center gap-1.5">
                             <span>{formatShortTime(record.clockOut)}</span>
@@ -345,18 +342,6 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
 
                       <td className="py-3.5 px-4 text-neutral-700 font-medium whitespace-nowrap">
                         {formatMinutes(record.totalBreakMinutes || record.liveBreakMinutes || 0)}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-bold text-neutral-900">
-                          {formatMinutes(record.effectiveWorkingMinutes || record.liveEffectiveMinutes || 0)}
-                        </div>
-                        {record.totalOvertimeMinutes && record.totalOvertimeMinutes > 0 ? (
-                          <div className="text-[10px] font-semibold text-amber-700 flex items-center gap-1 mt-0.5">
-                            <Moon className="h-3 w-3 text-amber-600" />
-                            <span>+{record.totalOvertimeMinutes}m OT</span>
-                          </div>
-                        ) : null}
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -460,7 +445,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
                                     <Moon className="h-3.5 w-3.5 text-amber-600" />
                                     <span>Overtime / WFH Sessions ({record.overtimeSessions.length})</span>
                                   </div>
-                                  <span className="font-mono text-amber-800 font-bold">
+                                  <span className="tabular-nums text-amber-800 font-bold">
                                     Total OT: +{record.totalOvertimeMinutes || 0} mins
                                   </span>
                                 </div>
@@ -472,7 +457,7 @@ export const AttendanceHistoryTable: React.FC<AttendanceHistoryTableProps> = ({
                                     >
                                       <div className="flex items-center justify-between">
                                         <span className="font-semibold text-amber-950">Overtime #{idx + 1}</span>
-                                        <span className="font-bold font-mono text-amber-900">
+                                        <span className="font-bold tabular-nums text-amber-900">
                                           {ot.endTime ? `${ot.durationMinutes}m` : 'Running'}
                                         </span>
                                       </div>

@@ -15,12 +15,12 @@ import {
   Square,
   CheckCircle2,
   AlertTriangle,
-  Info,
   ChevronDown,
   Moon,
   StopCircle,
   PlusCircle,
   FileText,
+  BarChart2,
 } from 'lucide-react';
 
 interface DashboardAttendanceCardProps {
@@ -432,17 +432,12 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-xs p-3.5 sm:p-4 space-y-3 flex flex-col justify-between">
+    <div className="bg-white rounded-2xl border border-[#EAE4D7] shadow-2xs p-5 space-y-4 flex flex-col justify-between h-full">
       {/* Attendance Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
-            <Calendar className="h-4 w-4 stroke-[1.75]" />
-          </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#1C1917] tracking-tight">Attendance</h2>
-            <p className="text-[11px] text-[#78716C]">Your work hours at a glance</p>
-          </div>
+          <span className="w-[3px] h-5 bg-[#C89B3C] rounded-full" />
+          <h2 className="text-base font-bold text-[#1C1917] tracking-tight">Attendance</h2>
         </div>
       </div>
 
@@ -463,143 +458,94 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
         </div>
       )}
 
-      {/* Current Time Banner Box */}
-      <div className="bg-[#FAF7F2] rounded-xl border border-[#EDE7DD] p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Current Shift Banner Box */}
+      <div className="bg-[#FAF4EC] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-white border border-[#EDE7DD] flex items-center justify-center text-[#BA954F] shrink-0 shadow-2xs">
+          <div className="w-8 h-8 rounded-full border border-[#D8C6AD] bg-white/70 flex items-center justify-center text-[#BA954F] shrink-0">
             <Clock className="h-4 w-4 stroke-[1.75]" />
           </div>
           <div>
-            <div className="text-[10px] font-medium text-[#78716C]">Current Time</div>
-            <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight font-mono">
-              {currentTime.toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: true,
-              })}
-            </div>
-            <div className="text-[11px] text-[#78716C]">
-              Scheduled Shift: End Time {officeEndTime}
+            <div className="text-[11px] font-medium text-[#6C6D78]">Current Shift</div>
+            <div className="text-sm sm:text-base font-bold text-[#1C1917] tracking-tight">
+              {isClockedIn
+                ? `${formatShortTime(attendance?.clockIn)} – ${officeEndTime}`
+                : currentTime.toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                  }) + ` – ${officeEndTime}`}
             </div>
           </div>
         </div>
 
         {/* Status Pill on Right */}
-        <div className="self-start sm:self-center">
+        <div>
           {!isClockedIn ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-[#78716C] border border-[#EDE7DD] shadow-2xs">
-              <span className="h-2 w-2 rounded-full bg-[#BA954F]" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white text-[#6C6D78] border border-[#EAE4D7]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#C89B3C]" />
               Not Clocked In
             </span>
           ) : isOvertimeActive ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs animate-pulse">
-              <Moon className="h-3.5 w-3.5 text-amber-600" />
-              Overtime Active
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+              <Moon className="h-3 w-3 text-amber-700" />
+              Overtime
             </span>
           ) : isClockedOut ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F0F7F2] text-[#2D6A4F] border border-[#D1E7DD] shadow-2xs">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#2D6A4F]" />
-              Shift Completed
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#EAF6EE] text-[#157B3B]">
+              <CheckCircle2 className="h-3 w-3 text-[#16A34A]" />
+              Completed
             </span>
           ) : isOnBreak ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FDF6E9] text-[#B45309] border border-[#F9E2AF] shadow-2xs animate-pulse">
-              <Coffee className="h-3.5 w-3.5 text-[#B45309]" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#FDF6E9] text-[#935F06]">
+              <Coffee className="h-3 w-3 text-[#F59E0B]" />
               On Break
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4] shadow-2xs animate-pulse">
-              <Play className="h-3.5 w-3.5 text-[#BA954F] fill-current" />
-              Actively Working
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F2E5CF] text-[#8F6918]">
+              <Play className="h-2.5 w-2.5 fill-current" />
+              Active
             </span>
           )}
         </div>
       </div>
 
-      {/* Metrics Cards Grid */}
-      <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5`}>
-        {/* Total Working Duration */}
-        <div className="p-2.5 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="p-1 rounded-lg bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
-              <Timer className="h-3 w-3 stroke-[2]" />
-            </div>
-            <span className="text-[10px] font-semibold text-[#78716C] truncate">
-              Working Duration
-            </span>
-          </div>
+      {/* Metrics Row with Clean Vertical Dividers */}
+      <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} divide-y sm:divide-y-0 sm:divide-x divide-[#EAE4D7] py-1`}>
+        {/* Today's Duration */}
+        <div className="px-3 py-1.5 flex items-start gap-2.5">
+          <Timer className="h-4 w-4 text-[#BA954F] mt-0.5 shrink-0" />
           <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
+            <div className="text-[11px] font-medium text-[#6C6D78]">Today's Duration</div>
+            <div className="text-base sm:text-lg font-bold tabular-nums tracking-tight text-[#1C1917] leading-snug">
               {isClockedIn ? formatHMS(totalWorkingSec) : '00:00:00'}
-            </div>
-            <div className="text-[9px] text-[#78716C] mt-0.5 flex items-center justify-between font-medium">
-              <span>In: {formatShortTime(attendance?.clockIn)}</span>
-              <span>Out: {formatShortTime(attendance?.clockOut)}</span>
             </div>
           </div>
         </div>
 
-        {/* Total Break Duration */}
-        <div className="p-2.5 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="p-1 rounded-lg bg-[#F0FDF4] text-[#15803D] border border-[#DCFCE7]">
-              <Coffee className="h-3 w-3 stroke-[2]" />
-            </div>
-            <span className="text-[10px] font-semibold text-[#78716C] truncate">
-              Break Duration
-            </span>
-          </div>
+        {/* Break Duration */}
+        <div className="px-3 py-1.5 flex items-start gap-2.5">
+          <Coffee className="h-4 w-4 text-[#8F6918] mt-0.5 shrink-0" />
           <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
+            <div className="text-[11px] font-medium text-[#6C6D78]">Break Duration</div>
+            <div className="text-base sm:text-lg font-bold tabular-nums tracking-tight text-[#1C1917] leading-snug">
               {isClockedIn ? formatHMS(totalBreakSec) : '00:00:00'}
-            </div>
-            <div className="text-[9px] text-[#78716C] mt-0.5 font-medium">
-              {attendance?.breaks?.length || 0} session(s)
             </div>
           </div>
         </div>
 
         {/* Overtime Metric (if active or logged) */}
         {(totalOvertimeSec > 0 || isOvertimeActive) && (
-          <div className={`p-2.5 rounded-xl border ${isOvertimeActive ? 'border-amber-300 bg-amber-50/80 shadow-xs' : 'border-[#EDE7DD] bg-[#FAF7F2]'} flex flex-col justify-between shadow-2xs`}>
-            <div className="flex items-center gap-1.5 mb-1">
-              <div className={`p-1 rounded-lg ${isOvertimeActive ? 'bg-amber-100 text-amber-700 border border-amber-200' : 'bg-white text-amber-800 border border-[#EDE7DD]'}`}>
-                <Moon className="h-3 w-3 stroke-[2]" />
-              </div>
-              <span className="text-[10px] font-semibold text-amber-900 truncate">
-                Overtime / WFH
-              </span>
-            </div>
+          <div className="px-3 py-1.5 flex items-start gap-2.5">
+            <Moon className="h-4 w-4 text-[#B08427] mt-0.5 shrink-0" />
             <div>
-              <div className="text-lg font-bold font-mono tracking-tight text-amber-950">
+              <div className="text-[11px] font-medium text-[#935F06]">Overtime</div>
+              <div className="text-base sm:text-lg font-bold tabular-nums tracking-tight text-[#1C1917] leading-snug">
                 {formatHMS(totalOvertimeSec)}
               </div>
-              <div className="text-[9px] text-amber-800 mt-0.5 font-medium">
-                {attendance?.overtimeSessions?.length || 0} extra session(s)
-              </div>
+              <div className="text-[11px] text-[#935F06]">(extra)</div>
             </div>
           </div>
         )}
-
-        {/* Effective Working Duration */}
-        <div className="p-2.5 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="p-1 rounded-lg bg-[#FAF5FF] text-[#7E22CE] border border-[#F3E8FF]">
-              <Hourglass className="h-3 w-3 stroke-[2]" />
-            </div>
-            <span className="text-[10px] font-semibold text-[#78716C] truncate">
-              Effective Working
-            </span>
-          </div>
-          <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
-              {isClockedIn ? formatHMS(effectiveWorkingSec) : '00:00:00'}
-            </div>
-            <div className="text-[9px] text-[#78716C] mt-0.5 font-medium">
-              Shift + Overtime minus break
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Attendance Action Buttons Strip */}
@@ -623,7 +569,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
                   Overtime Session Active
                 </div>
-                <div className="text-base font-bold font-mono text-amber-300">
+                <div className="text-base font-bold tabular-nums text-amber-300">
                   {formatHMS(activeOvertimeSec)}
                 </div>
               </div>
@@ -723,7 +669,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                       <Moon className="h-3 w-3 text-amber-600" />
                       Today's Overtime ({attendance.overtimeSessions.length})
                     </span>
-                    <span className="text-amber-800 font-mono text-[11px]">
+                    <span className="text-amber-800 tabular-nums text-[11px]">
                       +{Math.floor(totalOvertimeSec / 60)} mins
                     </span>
                   </div>
@@ -753,33 +699,27 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             <span>{isProcessing ? 'Ending Break...' : 'End Break & Resume Work'}</span>
           </button>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3 pt-1">
             <button
               type="button"
               onClick={handleStartBreak}
               disabled={isProcessing}
-              className="py-2 px-2.5 bg-white hover:bg-[#FAF7F2] text-[#443B30] border border-[#DFD5C6] font-semibold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
+              className="py-2.5 px-3 bg-white hover:bg-[#FAF8F4] text-[#8F6918] border border-[#D8C6AD] font-semibold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
             >
-              <Coffee className="h-3 w-3 text-[#BA954F]" />
+              <Play className="h-3 w-3 fill-current" />
               <span>{isProcessing ? 'Starting...' : 'Start Studio Break'}</span>
             </button>
             <button
               type="button"
               onClick={handleInitiateClockOut}
               disabled={isProcessing}
-              className="py-2 px-2.5 bg-[#9E2A2B] hover:bg-[#831F20] text-white font-semibold text-xs rounded-xl shadow-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="py-2.5 px-3 bg-[#8E2020] hover:bg-[#751818] text-white font-semibold text-xs rounded-xl shadow-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>{isProcessing ? 'Clocking Out...' : 'Clock Out for Day'}</span>
             </button>
           </div>
         )}
-      </div>
-
-      {/* Sync Footer Note */}
-      <div className="flex items-center gap-1.5 text-[10px] text-[#78716C] pt-0.5">
-        <Info className="h-3 w-3 text-[#78716C] shrink-0" />
-        <span>Your attendance will be synced with Google Sheets at the end of the day.</span>
       </div>
 
       {/* Clock In Reason Modal (Late or Early) */}
@@ -856,9 +796,9 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
               <p className="text-xs text-[#78716C] leading-relaxed">
                 Are you sure you want to clock out for today? This will finalize your shift record with{' '}
                 <strong className="font-bold text-[#1C1917]">
-                  {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
+                  {Math.floor(totalWorkingSec / 3600)}h {Math.floor((totalWorkingSec % 3600) / 60)}m
                 </strong>{' '}
-                of effective working hours.
+                of working hours.
               </p>
 
               <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">

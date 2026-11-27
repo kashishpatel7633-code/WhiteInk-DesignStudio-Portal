@@ -523,7 +523,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
       {/* Main Punch & Metrics Body */}
       <div className="p-6 space-y-6">
         {/* Working Duration Metrics Strip */}
-        <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-4`}>
+        <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
           {/* Total Working Time */}
           <div className="p-4 rounded-xl border border-[#EDE7DD] bg-[#FAF7F2] flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs text-neutral-600 font-semibold mb-2">
@@ -531,7 +531,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               <Timer className="h-4 w-4 text-[#BA954F]" />
             </div>
             <div>
-              <div className="text-2xl font-bold font-mono tracking-tight text-neutral-900">
+              <div className="text-2xl font-bold tabular-nums tracking-tight text-neutral-900">
                 {isClockedIn ? formatHMS(totalWorkingSec) : '00:00:00'}
               </div>
               <div className="text-[11px] text-neutral-500 font-medium mt-1 flex items-center justify-between">
@@ -548,7 +548,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               <Coffee className="h-4 w-4 text-[#BA954F]" />
             </div>
             <div>
-              <div className="text-2xl font-bold font-mono tracking-tight text-neutral-900">
+              <div className="text-2xl font-bold tabular-nums tracking-tight text-neutral-900">
                 {isClockedIn ? formatHMS(totalBreakSec) : '00:00:00'}
               </div>
               <div className="text-[11px] text-neutral-500 font-medium mt-1">
@@ -572,7 +572,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                 )}
               </div>
               <div>
-                <div className="text-2xl font-bold font-mono tracking-tight text-amber-950">
+                <div className="text-2xl font-bold tabular-nums tracking-tight text-amber-950">
                   {formatHMS(totalOvertimeSec)}
                 </div>
                 <div className="text-[11px] text-amber-800 font-medium mt-1">
@@ -581,22 +581,6 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               </div>
             </div>
           )}
-
-          {/* Effective Working Time */}
-          <div className="p-4 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-xs">
-            <div className="flex items-center justify-between text-xs text-neutral-600 font-semibold mb-2">
-              <span>Total Effective Duration</span>
-              <Hourglass className="h-4 w-4 text-[#BA954F]" />
-            </div>
-            <div>
-              <div className="text-2xl font-bold font-mono tracking-tight text-neutral-900">
-                {isClockedIn ? formatHMS(effectiveWorkingSec) : '00:00:00'}
-              </div>
-              <div className="text-[11px] text-neutral-500 font-medium mt-1">
-                Shift + Overtime minus break
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Dynamic Action Buttons Section */}
@@ -632,7 +616,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                     <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
                     Overtime / Work From Home Session Active
                   </div>
-                  <h3 className="font-serif text-3xl font-bold text-white tracking-wide font-mono">
+                  <h3 className="font-serif text-3xl font-bold text-white tracking-wide tabular-nums">
                     {formatHMS(activeOvertimeSec)}
                   </h3>
                   <div className="text-xs text-slate-300 mt-2 space-y-0.5 max-w-md mx-auto">
@@ -684,9 +668,9 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                     You have completed your shift for today!
                   </h3>
                   <p className="text-xs text-neutral-600 leading-relaxed max-w-md mx-auto">
-                    Your standard office shift is closed. Total effective time logged today:{' '}
+                    Your standard office shift is closed. Total working time logged today:{' '}
                     <strong className="font-bold text-neutral-900">
-                      {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
+                      {Math.floor(totalWorkingSec / 3600)}h {Math.floor((totalWorkingSec % 3600) / 60)}m
                     </strong>
                     {totalOvertimeSec > 0 && (
                       <span className="text-amber-800 font-semibold"> (includes {Math.floor(totalOvertimeSec / 60)}m overtime)</span>
@@ -751,7 +735,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                         <Moon className="h-3.5 w-3.5 text-amber-600" />
                         Today's Overtime Sessions ({attendance.overtimeSessions.length})
                       </span>
-                      <span className="text-amber-800 font-mono">
+                      <span className="text-amber-800 tabular-nums">
                         +{Math.floor(totalOvertimeSec / 60)} mins
                       </span>
                     </div>
@@ -763,7 +747,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                             {s.taskTitle && <span className="ml-2 text-amber-700 font-medium">({s.taskTitle})</span>}
                             {s.reason && <p className="text-neutral-500 italic mt-0.5">{s.reason}</p>}
                           </div>
-                          <span className="font-bold font-mono text-amber-800 shrink-0 ml-2">
+                          <span className="font-bold tabular-nums text-amber-800 shrink-0 ml-2">
                             {s.durationMinutes || Math.floor((new Date(s.endTime || currentTime).getTime() - new Date(s.startTime).getTime()) / 60000)}m
                           </span>
                         </div>
@@ -821,7 +805,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-[#1C1917]">Scheduled Lunch Break</span>
-                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-white border border-[#EDE3D4] text-[#BA954F]">
+                      <span className="tabular-nums text-xs font-semibold px-2 py-0.5 rounded-md bg-white border border-[#EDE3D4] text-[#BA954F]">
                         1:15 PM – 2:00 PM
                       </span>
                       {isLunchTimeNow && (
@@ -990,9 +974,9 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               <p className="text-sm text-neutral-600 leading-relaxed">
                 Are you sure you want to clock out for today? This will finalize your shift record with{' '}
                 <strong className="font-bold text-neutral-900">
-                  {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
+                  {Math.floor(totalWorkingSec / 3600)}h {Math.floor((totalWorkingSec % 3600) / 60)}m
                 </strong>{' '}
-                of effective working hours.
+                of working hours.
               </p>
 
               <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">

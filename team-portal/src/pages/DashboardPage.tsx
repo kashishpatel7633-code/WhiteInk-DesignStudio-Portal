@@ -12,14 +12,15 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { DashboardAttendanceCard } from '../components/dashboard/DashboardAttendanceCard';
 import { DashboardTodayTasksCard } from '../components/dashboard/DashboardTodayTasksCard';
 import {
-  FolderKanban,
+  Folder,
   CheckCircle2,
   Clock,
-  ChevronRight,
+  Timer,
   AlertCircle,
   Plus,
   Calendar,
   Zap,
+  Sparkles,
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -144,7 +145,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   });
 
   return (
-    <div className="space-y-3.5 max-w-7xl mx-auto pb-3 animate-gold-fade-in">
+    <div className="space-y-5 pb-3 crm-page-fade">
       {/* 1. WELCOME SECTION */}
       {isClient ? (
         <div className="rounded-2xl border border-[#EDE7DD] shadow-xs">
@@ -207,48 +208,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-0.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1C1917]">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#1C1917] leading-tight">
               {getGreeting()}, {fullName}
             </h1>
-            <p className="text-xs text-[#78716C] mt-0.5">
-              Here's what's happening with your work today.
+            <p className="text-xs sm:text-sm text-[#6C6D78] mt-1 flex items-center gap-1.5">
+              <span>Let's make today productive</span>
+              <Sparkles className="h-3.5 w-3.5 text-[#C89B3C] fill-[#C89B3C]/20" />
             </p>
           </div>
 
-          <div className="flex items-center gap-3.5 flex-wrap">
-            <div className="flex flex-col sm:items-end text-[11px] text-[#78716C]">
-              <div className="flex items-center gap-1 font-medium">
-                <Calendar className="h-3 w-3 text-[#BA954F]" />
+          <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex flex-col sm:items-end text-xs text-[#5A5B66] space-y-0.5">
+              <div className="flex items-center gap-1.5 font-medium">
+                <Calendar className="h-3.5 w-3.5 text-[#C89B3C]" />
                 <span>{formattedDate}</span>
               </div>
-              <div className="flex items-center gap-1 font-medium">
-                <Clock className="h-3 w-3 text-[#BA954F]" />
+              <div className="flex items-center gap-1.5 font-medium">
+                <Clock className="h-3.5 w-3.5 text-[#C89B3C]" />
                 <span>{formattedTime}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {isSuperAdminOrAdmin && (
-                <>
-                  <button
-                    type="button"
-                    onClick={onOpenNewTask}
-                    className="px-2.5 py-1.5 text-xs font-semibold text-[#443B30] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl transition-colors inline-flex items-center gap-1 cursor-pointer shadow-2xs"
-                  >
-                    <Plus className="h-3.5 w-3.5 stroke-[2]" /> Add Task
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenNewProject}
-                    className="px-3 py-1.5 text-xs font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl shadow-xs transition-all inline-flex items-center gap-1 cursor-pointer btn-hover-lift"
-                  >
-                    <Plus className="h-3.5 w-3.5 stroke-[2]" /> New Project
-                  </button>
-                </>
-              )}
-            </div>
+            {isSuperAdminOrAdmin && (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenNewTask}
+                  className="px-3.5 py-2 text-xs font-semibold text-[#2B2B33] bg-white hover:bg-[#FAF8F4] border border-[#D8C6AD] rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2]" /> Add Task
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenNewProject}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer btn-hover-lift"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2]" /> New Project
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -260,83 +260,61 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       )}
 
-      {/* 2. SUMMARY / OVERVIEW CARDS */}
+      {/* 2. UNIFIED 3-COLUMN SUMMARY STRIP */}
       {stats && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="bg-white rounded-2xl border border-[#EAE4D7] shadow-2xs grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE4D7] overflow-hidden">
           {/* Active Projects */}
           <div
             onClick={() => onNavigate('/projects')}
-            className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#EDE7DD] shadow-xs flex items-center justify-between card-hover-lift cursor-pointer group"
+            className="px-5 py-4 flex items-center gap-3.5 hover:bg-[#FAF8F4]/70 transition-colors cursor-pointer group"
           >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4] group-hover:scale-105 transition-transform">
-                <FolderKanban className="h-4 w-4 stroke-[1.75]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-medium text-[#78716C]">Active Projects</div>
-                <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight">
-                  {stats.activeProjects}
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-[#78716C]">
-                  <span>{stats.totalProjects} total</span>
-                  <span>•</span>
-                  <span className="text-[#2D6A4F] font-medium">{stats.completedProjects} done</span>
-                </div>
+            <div className="w-11 h-11 rounded-full bg-[#FAF2E6] text-[#BA954F] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Folder className="h-5 w-5 stroke-[1.75]" />
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[#6C6D78]">Active Projects</div>
+              <div className="text-2xl font-bold text-[#1C1917] tracking-tight leading-snug">
+                {stats.activeProjects}
               </div>
             </div>
-            <ChevronRight className="h-3.5 w-3.5 text-[#A8A29E] group-hover:text-[#BA954F] group-hover:translate-x-0.5 transition-all" />
           </div>
 
           {/* In Progress */}
           <div
             onClick={() => onNavigate('/tasks')}
-            className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#EDE7DD] shadow-xs flex items-center justify-between card-hover-lift cursor-pointer group"
+            className="px-5 py-4 flex items-center gap-3.5 hover:bg-[#FAF8F4]/70 transition-colors cursor-pointer group"
           >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[#F0F7F2] text-[#2D6A4F] border border-[#D1E7DD] group-hover:scale-105 transition-transform">
-                <CheckCircle2 className="h-4 w-4 stroke-[1.75]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-medium text-[#78716C]">In Progress</div>
-                <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight">
-                  {stats.inProgressTasks}
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-[#78716C]">
-                  <span>{stats.pendingTasks} to do</span>
-                  <span>•</span>
-                  <span className="text-[#2D6A4F] font-medium">{stats.completedTasks} done</span>
-                </div>
+            <div className="w-11 h-11 rounded-full bg-[#EAF6EE] text-[#16A34A] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <CheckCircle2 className="h-5 w-5 stroke-[1.75]" />
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[#6C6D78]">In Progress</div>
+              <div className="text-2xl font-bold text-[#1C1917] tracking-tight leading-snug">
+                {stats.inProgressTasks}
               </div>
             </div>
-            <ChevronRight className="h-3.5 w-3.5 text-[#A8A29E] group-hover:text-[#BA954F] group-hover:translate-x-0.5 transition-all" />
           </div>
 
           {/* Pending Approvals */}
           <div
             onClick={() => onNavigate('/approvals')}
-            className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#EDE7DD] shadow-xs flex items-center justify-between card-hover-lift cursor-pointer group"
+            className="px-5 py-4 flex items-center gap-3.5 hover:bg-[#FAF8F4]/70 transition-colors cursor-pointer group"
           >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8] group-hover:scale-105 transition-transform">
-                <Clock className="h-4 w-4 stroke-[1.75]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-medium text-[#78716C]">Pending Approvals</div>
-                <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight">
-                  {stats.reviewTasks}
-                </div>
-                <div className="text-[10px] text-[#78716C]">
-                  Deliverables in review
-                </div>
+            <div className="w-11 h-11 rounded-full bg-[#FAF2E6] text-[#BA954F] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Timer className="h-5 w-5 stroke-[1.75]" />
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[#6C6D78]">Pending Approvals</div>
+              <div className="text-2xl font-bold text-[#1C1917] tracking-tight leading-snug">
+                {stats.reviewTasks}
               </div>
             </div>
-            <ChevronRight className="h-3.5 w-3.5 text-[#A8A29E] group-hover:text-[#BA954F] group-hover:translate-x-0.5 transition-all" />
           </div>
         </div>
       )}
 
-      {/* 3. MAIN SECTION: ATTENDANCE (LEFT) + TODAY'S TASKS (RIGHT) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+      {/* 3. MAIN SECTION: ATTENDANCE (LEFT) + TODAY'S TASK (RIGHT) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         {/* Attendance Section */}
         <DashboardAttendanceCard
           attendance={todayAttendance}

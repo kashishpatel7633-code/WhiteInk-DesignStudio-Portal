@@ -35,7 +35,7 @@ export const Periodic15MinAlarm: React.FC<Periodic15MinAlarmProps> = ({
     <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF4EC] border border-[#EDE3D4] text-[#BA954F] text-xs font-semibold shadow-2xs">
       <Clock className="h-3.5 w-3.5 stroke-[2]" />
       <span>
-        15m Focus Check: <strong className="font-mono text-[#1C1917]">{formatMinSec(periodicSecondsLeft)}</strong>
+        15m Focus Check: <strong className="tabular-nums text-[#1C1917]">{formatMinSec(periodicSecondsLeft)}</strong>
       </span>
     </div>
   );

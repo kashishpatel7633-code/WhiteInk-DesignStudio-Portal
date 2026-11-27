@@ -467,7 +467,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
           </div>
           <div>
             <div className="text-[10px] font-medium text-[#78716C]">Current Time</div>
-            <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight font-mono">
+            <div className="text-xl sm:text-2xl font-bold text-[#1C1917] tracking-tight tabular-nums">
               {currentTime.toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -513,7 +513,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
       </div>
 
       {/* Metrics Cards Grid */}
-      <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5`}>
+      <div className={`grid grid-cols-1 ${totalOvertimeSec > 0 || isOvertimeActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
         {/* Total Working Duration */}
         <div className="p-2.5 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-2xs">
           <div className="flex items-center gap-1.5 mb-1">
@@ -525,7 +525,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             </span>
           </div>
           <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
+            <div className="text-lg font-bold tabular-nums tracking-tight text-[#1C1917]">
               {isClockedIn ? formatHMS(totalWorkingSec) : '00:00:00'}
             </div>
             <div className="text-[9px] text-[#78716C] mt-0.5 flex items-center justify-between font-medium">
@@ -546,7 +546,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             </span>
           </div>
           <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
+            <div className="text-lg font-bold tabular-nums tracking-tight text-[#1C1917]">
               {isClockedIn ? formatHMS(totalBreakSec) : '00:00:00'}
             </div>
             <div className="text-[9px] text-[#78716C] mt-0.5 font-medium">
@@ -567,7 +567,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
               </span>
             </div>
             <div>
-              <div className="text-lg font-bold font-mono tracking-tight text-amber-950">
+              <div className="text-lg font-bold tabular-nums tracking-tight text-amber-950">
                 {formatHMS(totalOvertimeSec)}
               </div>
               <div className="text-[9px] text-amber-800 mt-0.5 font-medium">
@@ -576,26 +576,6 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             </div>
           </div>
         )}
-
-        {/* Effective Working Duration */}
-        <div className="p-2.5 rounded-xl border border-[#EDE7DD] bg-white flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center gap-1.5 mb-1">
-            <div className="p-1 rounded-lg bg-[#FAF5FF] text-[#7E22CE] border border-[#F3E8FF]">
-              <Hourglass className="h-3 w-3 stroke-[2]" />
-            </div>
-            <span className="text-[10px] font-semibold text-[#78716C] truncate">
-              Effective Working
-            </span>
-          </div>
-          <div>
-            <div className="text-lg font-bold font-mono tracking-tight text-[#1C1917]">
-              {isClockedIn ? formatHMS(effectiveWorkingSec) : '00:00:00'}
-            </div>
-            <div className="text-[9px] text-[#78716C] mt-0.5 font-medium">
-              Shift + Overtime minus break
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Attendance Action Buttons Strip */}
@@ -619,7 +599,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
                   Overtime Session Active
                 </div>
-                <div className="text-base font-bold font-mono text-amber-300">
+                <div className="text-base font-bold tabular-nums text-amber-300">
                   {formatHMS(activeOvertimeSec)}
                 </div>
               </div>
@@ -719,7 +699,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                       <Moon className="h-3 w-3 text-amber-600" />
                       Today's Overtime ({attendance.overtimeSessions.length})
                     </span>
-                    <span className="text-amber-800 font-mono text-[11px]">
+                    <span className="text-amber-800 tabular-nums text-[11px]">
                       +{Math.floor(totalOvertimeSec / 60)} mins
                     </span>
                   </div>
@@ -847,9 +827,9 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             <p className="text-xs text-[#78716C] leading-relaxed">
               Are you sure you want to clock out for today? This will finalize your shift record with{' '}
               <strong className="font-bold text-[#1C1917]">
-                {Math.floor(effectiveWorkingSec / 3600)}h {Math.floor((effectiveWorkingSec % 3600) / 60)}m
+                {Math.floor(totalWorkingSec / 3600)}h {Math.floor((totalWorkingSec % 3600) / 60)}m
               </strong>{' '}
-              of effective working hours.
+              of working hours.
             </p>
 
             <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">

@@ -52,6 +52,7 @@ function TeamPortalMain() {
   const { user, isLoading, logout } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>('/dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // Global Quick Modals
   const [isQuickProjectOpen, setIsQuickProjectOpen] = useState(false);
@@ -198,25 +199,33 @@ function TeamPortalMain() {
   const activeTaskId = taskDetailMatch && user?.role !== 'SUPER_ADMIN' ? taskDetailMatch[1] : null;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] flex flex-col antialiased selection:bg-[#EAE0D0] selection:text-[#1C1917]">
-      {/* Top Navigation */}
-      <Navbar onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} onNavigate={navigate} />
+    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] flex antialiased selection:bg-[var(--accent-gold-soft)] selection:text-[var(--text-primary)]">
+      {/* Collapsible Sidebar */}
+      <Sidebar
+        currentPath={currentPath}
+        onNavigate={navigate}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+      />
 
-      {/* Push Notification Banner */}
-      <PushNotificationBanner />
-
-      {/* Body Layout */}
-      <div className="flex-1 flex">
-        {/* Sidebar */}
-        <Sidebar
+      {/* Right Shell Column: Sticky Topbar + Main Container */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <Navbar
           currentPath={currentPath}
+          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onNavigate={navigate}
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
+          onOpenNewProject={() => setIsQuickProjectOpen(true)}
+          onOpenNewTask={() => setIsQuickTaskOpen(true)}
+          projects={projects}
         />
 
-        {/* Main Content Area */}
-        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-full overflow-x-hidden animate-gold-fade-in">
+        {/* Push Notification Banner */}
+        <PushNotificationBanner />
+
+        {/* Main Content Area (opacity-only entrance so fixed modals are never clipped) */}
+        <main className="flex-1 w-full max-w-[1480px] mx-auto px-4 pt-5 pb-24 sm:px-7 sm:pt-6 sm:pb-10 overflow-x-hidden crm-page-fade">
           {activeProjectId ? (
             <ProjectDetailPage
               projectId={activeProjectId}

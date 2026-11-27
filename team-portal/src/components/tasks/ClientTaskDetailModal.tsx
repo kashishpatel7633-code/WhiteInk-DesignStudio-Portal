@@ -161,37 +161,43 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2 flex-1 min-w-0">
               {/* Badges row */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#BA954F] bg-[#FAF4EC] px-2.5 py-0.5 rounded-full border border-[#EDE3D4]">
-                  <Briefcase className="h-3 w-3 text-[#BA954F]" />
-                  {task.project?.name || 'Project'}
-                </span>
-                <PriorityBadge priority={task.priority} size="sm" />
-                <StatusBadge status={task.status} size="sm" />
-                {task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
-                    Pending Admin Review
-                  </span>
-                )}
-                {task.clientApprovalStatus === 'PENDING' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
-                    Awaiting Client Sign-Off
-                  </span>
-                )}
-                {task.clientApprovalStatus === 'APPROVED' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F0F7F2] text-[#2D6A4F] border border-[#D1E7DD]">
-                    Client Approved
-                  </span>
-                )}
-                {(task.clientApprovalStatus === 'REJECTED' || task.status === 'REVISION_REQUESTED') && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDF2F0] text-[#B91C1C] border border-[#F5D5D0]">
-                    Changes Requested
-                  </span>
-                )}
-                {task.dueDate && (
-                  <DeadlineCountdownBadge dueDate={task.dueDate} status={task.status} size="sm" />
-                )}
-              </div>
+              {(!isAdminOrSuper || task.dueDate) && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {!isAdminOrSuper && (
+                    <>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#BA954F] bg-[#FAF4EC] px-2.5 py-0.5 rounded-full border border-[#EDE3D4]">
+                        <Briefcase className="h-3 w-3 text-[#BA954F]" />
+                        {task.project?.name || 'Project'}
+                      </span>
+                      <PriorityBadge priority={task.priority} size="sm" />
+                      <StatusBadge status={task.status} size="sm" />
+                      {task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
+                          Pending Admin Review
+                        </span>
+                      )}
+                      {task.clientApprovalStatus === 'PENDING' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
+                          Awaiting Client Sign-Off
+                        </span>
+                      )}
+                      {task.clientApprovalStatus === 'APPROVED' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F0F7F2] text-[#2D6A4F] border border-[#D1E7DD]">
+                          Client Approved
+                        </span>
+                      )}
+                      {(task.clientApprovalStatus === 'REJECTED' || task.status === 'REVISION_REQUESTED') && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDF2F0] text-[#B91C1C] border border-[#F5D5D0]">
+                          Changes Requested
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {task.dueDate && (
+                    <DeadlineCountdownBadge dueDate={task.dueDate} status={task.status} size="sm" />
+                  )}
+                </div>
+              )}
 
               {/* Title */}
               <h2 className="text-base sm:text-xl font-bold text-[#1C1917] leading-snug">
@@ -257,8 +263,9 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
             </div>
           )}
 
-          {/* Action Bar (Top CTAs for Team Member / Admin) */}
-          <div className="space-y-3">
+          {/* Action Bar (Top CTAs for Team Member) */}
+          {!isAdminOrSuper && (
+            <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#8C7E72] uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 text-[#BA954F]" />
@@ -336,6 +343,7 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
               )}
             </div>
           </div>
+          )}
 
           {/* Section: Task Instructions / What to do */}
           <div className="pt-4 space-y-2">

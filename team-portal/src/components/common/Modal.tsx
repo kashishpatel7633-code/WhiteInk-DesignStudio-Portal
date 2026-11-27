@@ -55,25 +55,25 @@ export const Modal: React.FC<ModalProps> = ({
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
       {/* Backdrop with rich blur */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[6px] transition-opacity animate-fadeIn"
+        className="fixed inset-0 w-screen h-screen bg-black/50 backdrop-blur-[6px] transition-opacity crm-backdrop-fade"
         onClick={onClose}
       />
 
       {/* Modal Card - strictly bounded inside viewport */}
       <div
-        className={`relative z-10 w-full ${maxWidthClass} max-h-[92vh] sm:max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-[#EDE7DD] flex flex-col overflow-hidden animate-gold-fade-in my-auto`}
+        className={`relative z-10 w-full ${maxWidthClass} max-h-[92vh] sm:max-h-[90vh] bg-[var(--bg-card)] text-[var(--text-primary)] rounded-2xl shadow-2xl border border-[var(--border)] flex flex-col overflow-hidden crm-modal-pop my-auto`}
       >
         {/* Fixed Header */}
         {title ? (
-          <div className="flex items-start justify-between px-5 sm:px-6 py-3.5 border-b border-[#EDE7DD] bg-[#FAF7F2] shrink-0">
+          <div className="flex items-start justify-between px-5 sm:px-6 py-3.5 border-b border-[var(--border)] bg-[var(--bg-primary)] shrink-0">
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-[#1C1917] tracking-tight">{title}</h3>
-              {subtitle && <p className="text-xs text-[#78716C] mt-0.5 font-normal">{subtitle}</p>}
+              <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)] tracking-tight">{title}</h3>
+              {subtitle && <p className="text-xs text-[var(--text-muted)] mt-0.5 font-normal">{subtitle}</p>}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-[#78716C] hover:text-[#1C1917] hover:bg-[#EAE0D0]/60 rounded-xl transition-colors cursor-pointer ml-3"
+              className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--accent-gold-soft)] rounded-xl transition-colors cursor-pointer ml-3"
             >
               <X className="h-4 w-4" />
             </button>
@@ -82,7 +82,7 @@ export const Modal: React.FC<ModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 z-20 p-2 text-[#78716C] hover:text-[#1C1917] hover:bg-[#FAF7F2] rounded-full transition-colors cursor-pointer border border-[#EDE7DD]"
+            className="absolute top-3 right-3 z-20 p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)] rounded-full transition-colors cursor-pointer border border-[var(--border)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -95,7 +95,7 @@ export const Modal: React.FC<ModalProps> = ({
 
         {/* Fixed Footer */}
         {footer && (
-          <div className="px-5 sm:px-6 py-3 border-t border-[#EDE7DD] bg-[#FAF7F2] shrink-0 flex items-center justify-end gap-3">
+          <div className="px-5 sm:px-6 py-3 border-t border-[var(--border)] bg-[var(--bg-primary)] shrink-0 flex items-center justify-end gap-3">
             {footer}
           </div>
         )}
