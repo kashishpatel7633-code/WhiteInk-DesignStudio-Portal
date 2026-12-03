@@ -5,6 +5,8 @@ import { sanitizeErrorMessage } from './crypto.ts';
 import { db } from '../../db.ts';
 
 const ROOT_FOLDER_NAME = 'White Ink Portal';
+const SOP_FOLDER_NAME = 'SOPs';
+let cachedSopFolderId: string | null = null;
 
 /**
  * Ensures the root portal folder exists in the connected Google Drive.
@@ -58,6 +60,64 @@ export async function ensureRootPortalFolder(): Promise<{ success: boolean; root
   }
 
   return { success: false, error: 'Could not create or find White Ink Portal root folder.' };
+}
+
+/**
+ * Ensures the dedicated "SOPs" folder exists under the White Ink Portal root folder in Google Drive.
+ * Uses an in-memory cache for fast subsequent uploads.
+ */
+export async function ensureSopFolder(): Promise<{ success: boolean; folderId?: string; error?: string }> {
+  const authRes = await getAuthenticatedClient();
+  if (!authRes.success) return { success: false, error: authRes.message };
+
+  const drive = google.drive({ version: 'v3', auth: authRes.oauth2Client });
+
+  if (cachedSopFolderId) {
+    try {
+      const existing = await drive.files.get({
+        fileId: cachedSopFolderId,
+        fields: 'id, trashed',
+      });
+      if (existing.data.id && !existing.data.trashed) {
+        return { success: true, folderId: existing.data.id };
+      }
+    } catch {
+      cachedSopFolderId = null;
+    }
+  }
+
+  const rootRes = await ensureRootPortalFolder();
+  if (!rootRes.success || !rootRes.rootFolderId) {
+    return { success: false, error: rootRes.error || 'Root folder unavailable' };
+  }
+
+  const query = `name = '${SOP_FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and '${rootRes.rootFolderId}' in parents`;
+  const listRes = await drive.files.list({
+    q: query,
+    fields: 'files(id, name)',
+    spaces: 'drive',
+  });
+
+  let folderId = listRes.data.files?.[0]?.id;
+
+  if (!folderId) {
+    const createRes = await drive.files.create({
+      requestBody: {
+        name: SOP_FOLDER_NAME,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [rootRes.rootFolderId],
+      },
+      fields: 'id',
+    });
+    folderId = createRes.data.id || undefined;
+  }
+
+  if (folderId) {
+    cachedSopFolderId = folderId;
+    return { success: true, folderId };
+  }
+
+  return { success: false, error: 'Failed to create or find SOPs folder in Google Drive.' };
 }
 
 /**
@@ -388,7 +448,7 @@ export async function getDriveFileMetadata(fileId: string): Promise<{
 /**
  * Deletes a file from Google Drive if required.
  */
-export async function deleteDriveFile(fileId: string): Promise<{ success: boolean; error?: string }> {
+export async function deleteDriveFile(fileId: string): Promise<{ success: boolean; notFound?: boolean; error?: string }> {
   const authRes = await getAuthenticatedClient();
   if (!authRes.success) return { success: false, error: authRes.message };
 
@@ -397,6 +457,62 @@ export async function deleteDriveFile(fileId: string): Promise<{ success: boolea
     await drive.files.delete({ fileId });
     return { success: true };
   } catch (err: any) {
+    const status = err?.code || err?.status || err?.response?.status;
+    if (status === 404) {
+      return { success: true, notFound: true };
+    }
+    return { success: false, error: sanitizeErrorMessage(err) };
+  }
+}
+
+/**
+ * Replaces an existing file's content and metadata in-place on Google Drive so old versions do not accumulate.
+ */
+export async function replaceFileInDrive(options: {
+  fileId: string;
+  filename: string;
+  mimeType: string;
+  buffer: Buffer;
+}): Promise<{
+  success: boolean;
+  fileId?: string;
+  fileName?: string;
+  size?: number;
+  mimeType?: string;
+  error?: string;
+}> {
+  const { fileId, filename, mimeType, buffer } = options;
+  const authRes = await getAuthenticatedClient();
+  if (!authRes.success) return { success: false, error: authRes.message };
+
+  const drive = google.drive({ version: 'v3', auth: authRes.oauth2Client });
+
+  try {
+    const stream = new Readable();
+    stream.push(buffer);
+    stream.push(null);
+
+    const res = await drive.files.update({
+      fileId,
+      requestBody: {
+        name: filename,
+      },
+      media: {
+        mimeType: mimeType || 'application/octet-stream',
+        body: stream,
+      },
+      fields: 'id, name, mimeType, size',
+    });
+
+    return {
+      success: true,
+      fileId: res.data.id || fileId,
+      fileName: res.data.name || filename,
+      size: res.data.size ? Number(res.data.size) : buffer.length,
+      mimeType: res.data.mimeType || mimeType,
+    };
+  } catch (err: any) {
+    console.error('Google Drive file replace failed:', err?.message || err);
     return { success: false, error: sanitizeErrorMessage(err) };
   }
 }

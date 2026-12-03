@@ -1030,7 +1030,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
             </div>
 
             <div className="p-3 bg-[#FDF6E9] border border-[#F9E2AF] rounded-xl text-xs text-amber-900 font-medium">
-              You are clocking out outside your regular 6:00 PM shift time. Please provide a reason.
+              You are clocking out outside your regular {officeEndTime} shift time. Please provide a reason.
             </div>
 
             <div className="space-y-1.5">

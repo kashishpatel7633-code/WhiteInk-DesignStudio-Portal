@@ -6,14 +6,14 @@ export async function getSeedData() {
   const salt = await bcrypt.genSalt(10);
   const superAdminPasswordHash = await bcrypt.hash('abhishek@128', salt);
   const adminPasswordHash = await bcrypt.hash('Dev@966', salt);
-  const clientPasswordHash = await bcrypt.hash('Jiya@36032', salt);
+  const clientPasswordHash = await bcrypt.hash('123456', salt);
 
   const clients = [
     {
       id: 'cli_google_01',
-      name: 'jiya',
+      name: 'Client',
       company: 'google',
-      email: 'jiyawids@gmail.com',
+      email: 'client@gmail.com',
       phone: null,
       address: null,
       driveFolderId: null,
@@ -41,9 +41,9 @@ export async function getSeedData() {
       profileImage: null,
     },
     {
-      id: 'usr_jiya_01',
-      name: 'jiya',
-      email: 'jiyawids@gmail.com',
+      id: 'usr_client_01',
+      name: 'Client',
+      email: 'client@gmail.com',
       passwordHash: clientPasswordHash,
       role: 'CLIENT_ADMIN' as Role,
       clientId: 'cli_google_01',

@@ -35,6 +35,9 @@ import {
   FileCheck,
   Check,
   XCircle,
+  Upload,
+  History,
+  FileText,
 } from 'lucide-react';
 import { ApprovalLifecycleTracker } from '../components/tasks/ApprovalLifecycleTracker';
 
@@ -111,6 +114,12 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [revisionTargetDate, setRevisionTargetDate] = useState('');
   const [showRevisionForm, setShowRevisionForm] = useState(false);
 
+  // Proof Management State
+  const [isManagingProof, setIsManagingProof] = useState(false);
+  const [proofActionMessage, setProofActionMessage] = useState('');
+  const [proofActionError, setProofActionError] = useState('');
+  const replaceProofInputRef = useRef<HTMLInputElement | null>(null);
+
   // Load Task Data
   const loadTask = useCallback(async () => {
     setIsLoading(true);
@@ -129,7 +138,11 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
         setTask(found);
         if (found.submissionDescription) setSubmissionDescription(found.submissionDescription);
         if (found.proofDetails) setProofDetails(found.proofDetails);
-        if (found.deliverableUrl) setDeliverableUrl(found.deliverableUrl);
+        if (found.deliverableUrl && !found.deliverableUrl.includes('/api/google/files/')) {
+          setDeliverableUrl(found.deliverableUrl);
+        } else {
+          setDeliverableUrl('');
+        }
       } else {
         setErrorMessage('Task not found or you do not have permission to view it.');
       }
@@ -255,6 +268,49 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
       console.error('Failed to approve task:', err);
     } finally {
       setIsApproving(false);
+    }
+  };
+
+  // Replace or Add Proof directly from portal (syncs with Google Drive)
+  const handleReplaceOrAddProofFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !task) return;
+    setIsManagingProof(true);
+    setProofActionError('');
+    setProofActionMessage('');
+    try {
+      await api.updateTaskProof(task.id, { file });
+      setProofActionMessage(`Proof "${file.name}" saved & synced with Google Drive.`);
+      setTimeout(() => setProofActionMessage(''), 4000);
+      await loadTask();
+    } catch (err: any) {
+      setProofActionError(err.message || 'Failed to update proof file.');
+    } finally {
+      setIsManagingProof(false);
+    }
+  };
+
+  // Delete Proof from Google Drive & Portal
+  const handleDeleteProof = async () => {
+    if (!task) return;
+    if (!window.confirm('Delete this proof from both the portal and Google Drive?')) return;
+    setIsManagingProof(true);
+    setProofActionError('');
+    setProofActionMessage('');
+    try {
+      const res = await api.deleteTaskProof(task.id);
+      setProofActionMessage(
+        res.driveDeleted
+          ? 'Proof deleted from both Google Drive and portal.'
+          : 'Proof removed from portal.'
+      );
+      setTimeout(() => setProofActionMessage(''), 4000);
+      await loadTask();
+    } catch (err: any) {
+      setProofActionError(err.message || 'Failed to delete proof.');
+    } finally {
+      setIsManagingProof(false);
     }
   };
 
@@ -523,7 +579,9 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#B91C1C] uppercase tracking-wider flex items-center gap-1.5">
               <RefreshCw className="h-4 w-4 text-[#B91C1C]" />
-              Client Requested Revisions
+              {task.revisionRequest.isInternal
+                ? `Internal Review: Changes Requested${task.revisionRequest.requestedBy ? ` (by ${task.revisionRequest.requestedBy})` : ''}`
+                : 'Client Requested Revisions'}
             </span>
             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
               {task.revisionRequest.priority || 'NORMAL'} Priority
@@ -606,21 +664,116 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                   </div>
                 )}
 
-                {task.deliverableUrl && (
-                  <div className="pt-2">
-                    <a
-                      href={
-                        task.deliverableUrl.startsWith('http')
-                          ? task.deliverableUrl
-                          : `https://${task.deliverableUrl}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
+                {(task.deliverableUrl || task.driveFileId || task.driveFileName) && (
+                  <div className="pt-2 space-y-3">
+                    {(task.driveFileName || task.driveFileId) && (
+                      <div className="flex items-center justify-between gap-3 p-3 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD]">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="p-2 rounded-xl bg-white border border-[#EDE7DD] text-[#BA954F] shrink-0">
+                            <FileText className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#1C1917] truncate">
+                              {task.driveFileName || 'Attached Proof File'}
+                            </p>
+                            <p className="text-[11px] text-[#78716C]">
+                              {task.driveFileSize ? `${(task.driveFileSize / 1024).toFixed(1)} KB • ` : ''}
+                              Synced with Google Drive
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {proofActionMessage && (
+                      <div className="p-3 bg-[#F0F7F2] border border-[#D1E7DD] text-[#2D6A4F] text-xs font-semibold rounded-xl flex items-center gap-2">
+                        <Check className="h-4 w-4 shrink-0" />
+                        <span>{proofActionMessage}</span>
+                      </div>
+                    )}
+                    {proofActionError && (
+                      <div className="p-3 bg-[#FDF2F0] border border-[#F5D5D0] text-[#B91C1C] text-xs font-semibold rounded-xl flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                        <span>{proofActionError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {task.deliverableUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = task.deliverableUrl!;
+                            if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                              api
+                                .openProtectedFile(url, task.driveFileName || 'proof', false)
+                                .catch((err) => alert(err.message || 'Failed to preview proof'));
+                            } else {
+                              const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                              window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Preview Proof</span>
+                        </button>
+                      )}
+
+                      {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
+                        <>
+                          <input
+                            ref={replaceProofInputRef}
+                            type="file"
+                            accept="image/*,.pdf,.zip"
+                            className="hidden"
+                            onChange={handleReplaceOrAddProofFile}
+                          />
+                          <button
+                            type="button"
+                            disabled={isManagingProof}
+                            onClick={() => replaceProofInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                            <span>{isManagingProof ? 'Updating...' : task.driveFileId ? 'Replace Proof' : 'Add Proof File'}</span>
+                          </button>
+
+                          {(task.driveFileId || task.deliverableUrl) && (
+                            <button
+                              type="button"
+                              disabled={isManagingProof}
+                              onClick={handleDeleteProof}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete Proof</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!task.deliverableUrl && !task.driveFileId && !isClient && task.clientApprovalStatus !== 'APPROVED' && (
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      ref={replaceProofInputRef}
+                      type="file"
+                      accept="image/*,.pdf,.zip"
+                      className="hidden"
+                      onChange={handleReplaceOrAddProofFile}
+                    />
+                    <button
+                      type="button"
+                      disabled={isManagingProof}
+                      onClick={() => replaceProofInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer disabled:opacity-50"
                     >
-                      <ExternalLink className="h-4 w-4" />
-                      <span>Open Deliverable Asset / Live Preview Link</span>
-                    </a>
+                      <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                      <span>{isManagingProof ? 'Uploading...' : 'Add New Proof File'}</span>
+                    </button>
                   </div>
                 )}
               </div>

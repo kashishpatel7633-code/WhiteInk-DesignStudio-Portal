@@ -68,6 +68,7 @@ export const SOPPage: React.FC = () => {
   });
 
   const [modalLoading, setModalLoading] = useState(false);
+  const [pdfUploading, setPdfUploading] = useState(false);
   const [modalError, setModalError] = useState('');
 
   const sopCategories = [
@@ -122,22 +123,43 @@ export const SOPPage: React.FC = () => {
     setTimeout(() => setCopiedHex(null), 2000);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setForm((prev) => ({
-            ...prev,
-            fileUrl: reader.result as string,
-            fileName: file.name,
-            fileType: file.type || 'application/pdf',
-          }));
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf) {
+      try {
+        setPdfUploading(true);
+        setModalError('');
+        const res = await api.uploadSopPdf(file);
+        setForm((prev) => ({
+          ...prev,
+          fileUrl: res.fileUrl,
+          fileName: res.fileName,
+          fileType: res.fileType || 'application/pdf',
+          title: prev.title || file.name.replace(/\.pdf$/i, ''),
+        }));
+      } catch (err: any) {
+        setModalError(err.message || 'Failed to upload PDF');
+      } finally {
+        setPdfUploading(false);
+      }
+      return;
     }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        setForm((prev) => ({
+          ...prev,
+          fileUrl: reader.result as string,
+          fileName: file.name,
+          fileType: file.type || 'application/octet-stream',
+        }));
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -157,18 +179,19 @@ export const SOPPage: React.FC = () => {
   };
 
   const handleOpenCreate = () => {
+    const isBrandTab = isClient || activeTab === 'brand_books';
     setForm({
       title: '',
-      category: isClient || activeTab === 'brand_books' ? 'Brand Guidelines' : 'Engineering',
+      category: isBrandTab ? 'Brand Guidelines' : 'Engineering',
       version: '1.0',
-      tags: isClient || activeTab === 'brand_books' ? 'Brand Assets, Guidelines' : 'Process, Guidelines',
+      tags: isBrandTab ? 'Brand Assets, Guidelines' : 'Process, Guidelines',
       content: '',
       fileUrl: '',
       fileName: '',
       fileType: '',
       logoUrl: '',
-      brandColors: '#BA954F, #1C1917, #FAF7F2',
-      typography: 'Playfair Display, Inter',
+      brandColors: isBrandTab ? '#BA954F, #1C1917, #FAF7F2' : '',
+      typography: isBrandTab ? 'Playfair Display, Inter' : '',
       externalLink: '',
     });
     setIsEditing(false);
@@ -200,8 +223,8 @@ export const SOPPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.content.trim()) {
-      setModalError('Title and description/content are required.');
+    if (!form.title.trim() || (!form.content.trim() && !form.fileUrl)) {
+      setModalError('Title and either a PDF file or description/content are required.');
       return;
     }
 
@@ -289,12 +312,11 @@ export const SOPPage: React.FC = () => {
   const isBrandBookItem = (doc: SOPDocument) =>
     doc.category.toLowerCase().includes('brand') ||
     doc.category.toLowerCase().includes('logo') ||
-    doc.category.toLowerCase().includes('pdf') ||
+    doc.category.toLowerCase().includes('pdf documents') ||
     doc.category.toLowerCase().includes('color') ||
     doc.category.toLowerCase().includes('typography') ||
     doc.category.toLowerCase().includes('media') ||
     Boolean(doc.logoUrl) ||
-    Boolean(doc.fileUrl) ||
     Boolean(doc.brandColors);
 
   const displayedItems = sops.filter((item) => {
@@ -497,6 +519,83 @@ export const SOPPage: React.FC = () => {
             <Plus className="h-3.5 w-3.5 stroke-[2]" />
             {isClient ? 'Upload First Brand Asset' : 'Create First Document'}
           </button>
+        </div>
+      ) : !isClient && activeTab === 'sops' ? (
+        /* Clean SOP Cards Grid — Click card to open Google Drive PDF directly */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {displayedItems.map((item) => {
+            const canEditOrDelete = isSuperAdminOrAdmin || item.createdById === user?.id;
+            return (
+              <div
+                key={item.id}
+                onClick={() => {
+                  if (item.fileUrl) {
+                    api
+                      .openProtectedFile(item.fileUrl, item.fileName || `${item.title}.pdf`, false)
+                      .catch((err) => alert(err.message || 'Failed to open PDF'));
+                  } else {
+                    alert('No PDF attached to this SOP. Click the edit (pencil) button to upload a PDF.');
+                  }
+                }}
+                className="bg-white rounded-2xl border border-[#EDE7DD] hover:border-[#BA954F]/60 p-5 shadow-xs transition-all cursor-pointer group card-hover-lift flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  {/* Top Row: Title + Version + Edit/Delete */}
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-base font-bold text-[#1C1917] group-hover:text-[#BA954F] transition-colors line-clamp-2 leading-snug flex-1 min-w-0">
+                      {item.title}
+                    </h4>
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#78716C] border border-[#EDE7DD]">
+                        v{item.version}
+                      </span>
+                      {canEditOrDelete && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="p-1 text-[#78716C] hover:text-[#1C1917] hover:bg-[#FAF7F2] rounded-lg transition-colors cursor-pointer"
+                            title="Edit SOP"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id, item.title)}
+                            className="p-1 text-[#78716C] hover:text-[#B91C1C] hover:bg-[#FDF2F0] rounded-lg transition-colors cursor-pointer"
+                            title="Delete SOP"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Category Badge */}
+                  <div>
+                    <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
+                      {item.category}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Footer: Last Updated / Added Date + Open PDF Indicator */}
+                <div className="pt-3 border-t border-[#F5EFE6] flex items-center justify-between text-xs text-[#78716C]">
+                  <span className="flex items-center gap-1.5 tabular-nums">
+                    <Calendar className="h-3.5 w-3.5 text-[#BA954F]" />
+                    {new Date(item.updatedAt || item.createdAt).toLocaleDateString()}
+                  </span>
+                  {item.fileUrl && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#BA954F] group-hover:underline">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open PDF
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -738,16 +837,32 @@ export const SOPPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <a
-                      href={activeSOP.fileUrl}
-                      download={activeSOP.fileName || 'Brand_Guidelines.pdf'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Download File
-                    </a>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          api
+                            .openProtectedFile(activeSOP.fileUrl!, activeSOP.fileName || `${activeSOP.title}.pdf`, false)
+                            .catch((err) => alert(err.message || 'Failed to open PDF'))
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#FAF7F2] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 text-[#BA954F]" />
+                        View PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          api
+                            .openProtectedFile(activeSOP.fileUrl!, activeSOP.fileName || `${activeSOP.title}.pdf`, true)
+                            .catch((err) => alert(err.message || 'Failed to download PDF'))
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -875,6 +990,42 @@ export const SOPPage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* PDF Document Upload (Available for all SOPs & Brand Books; auto-syncs to Google Drive SOPs folder) */}
+                <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#EDE7DD] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-[#1C1917]">
+                      {isClient || activeTab === 'brand_books'
+                        ? 'Brand Guidelines PDF / Document'
+                        : 'SOP PDF Document (Auto-synced to Google Drive → SOPs)'}
+                    </label>
+                    {form.fileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, fileUrl: '', fileName: '', fileType: '' }))}
+                        className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF7F2] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs transition-colors shrink-0 ${pdfUploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                      <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                      {pdfUploading ? 'Uploading PDF...' : 'Upload PDF'}
+                      <input
+                        type="file"
+                        accept={isClient || activeTab === 'brand_books' ? '.pdf,.doc,.docx,.zip,.png,.jpg,.svg' : 'application/pdf,.pdf'}
+                        className="hidden"
+                        disabled={pdfUploading}
+                        onChange={handleFileUpload}
+                      />
+                    </label>
+                    <span className="text-xs text-[#78716C] truncate flex-1">
+                      {pdfUploading ? 'Uploading to Google Drive SOPs folder...' : form.fileName || 'No PDF selected'}
+                    </span>
+                  </div>
+                </div>
+
                 {/* Brand Asset Uploads & Styling Section */}
                 {(isClient || activeTab === 'brand_books') && (
                   <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#EDE7DD] space-y-3">
@@ -905,28 +1056,6 @@ export const SOPPage: React.FC = () => {
                           onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
                           className="flex-1 px-3 py-1.5 text-xs border border-[#DFD5C6] rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20"
                         />
-                      </div>
-                    </div>
-
-                    {/* PDF Document Upload */}
-                    <div>
-                      <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                        Brand Guidelines PDF / Document
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FAF7F2] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs transition-colors shrink-0">
-                          <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                          Upload PDF
-                          <input
-                            type="file"
-                            accept=".pdf,.doc,.docx,.zip,.png,.jpg,.svg"
-                            className="hidden"
-                            onChange={handleFileUpload}
-                          />
-                        </label>
-                        <span className="text-xs text-[#78716C] truncate flex-1">
-                          {form.fileName || 'No PDF/file selected'}
-                        </span>
                       </div>
                     </div>
 
@@ -964,10 +1093,10 @@ export const SOPPage: React.FC = () => {
                 {/* Guidelines / Content Description */}
                 <div>
                   <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                    Description & Guidelines *
+                    Description & Guidelines {form.fileUrl ? '(Optional when PDF is uploaded)' : '*'}
                   </label>
                   <textarea
-                    required
+                    required={!form.fileUrl}
                     rows={3}
                     placeholder="Detail the brand guidelines, identity vision, or procedural steps..."
                     value={form.content}

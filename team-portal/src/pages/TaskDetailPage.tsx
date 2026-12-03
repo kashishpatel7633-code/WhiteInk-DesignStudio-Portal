@@ -36,8 +36,10 @@ import {
   FileCheck,
   Check,
   XCircle,
+  Upload,
+  History,
+  FileText,
 } from 'lucide-react';
-import { ApprovalLifecycleTracker } from '../components/tasks/ApprovalLifecycleTracker';
 
 interface TaskDetailPageProps {
   taskId: string;
@@ -108,9 +110,14 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [submissionDescription, setSubmissionDescription] = useState('');
   const [proofDetails, setProofDetails] = useState('');
   const [deliverableUrl, setDeliverableUrl] = useState('');
+const [proofFile, setProofFile] = useState<File | null>(null);
   const [isSubmittingProof, setIsSubmittingProof] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const [isManagingProof, setIsManagingProof] = useState(false);
+  const [proofActionMessage, setProofActionMessage] = useState('');
+  const [proofActionError, setProofActionError] = useState('');
+  const replaceProofInputRef = useRef<HTMLInputElement | null>(null);
 
   // Client Review State
   const [isApproving, setIsApproving] = useState(false);
@@ -119,6 +126,12 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [revisionPriority, setRevisionPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
   const [revisionTargetDate, setRevisionTargetDate] = useState('');
   const [showRevisionForm, setShowRevisionForm] = useState(false);
+  const [showInternalChangesForm, setShowInternalChangesForm] = useState(false);
+  const [internalFeedback, setInternalFeedback] = useState('');
+  const [isRequestingInternalChanges, setIsRequestingInternalChanges] = useState(false);
+  const [sendDirectlyToClient, setSendDirectlyToClient] = useState(false);
+
+  const autoStartedTaskIdRef = useRef<string | null>(null);
 
   // Load Task Data
   const loadTask = useCallback(async () => {
@@ -135,10 +148,28 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
 
       const found = allTasks.find((t) => t.id === taskId);
       if (found) {
-        setTask(found);
-        if (found.submissionDescription) setSubmissionDescription(found.submissionDescription);
-        if (found.proofDetails) setProofDetails(found.proofDetails);
-        if (found.deliverableUrl) setDeliverableUrl(found.deliverableUrl);
+        let resolvedTask = found;
+        if (
+          found.status === 'TODO' &&
+          user?.role !== 'CLIENT' &&
+          autoStartedTaskIdRef.current !== found.id
+        ) {
+          autoStartedTaskIdRef.current = found.id;
+          try {
+            await api.updateTaskStatus(found.id, 'IN_PROGRESS');
+            resolvedTask = { ...found, status: 'IN_PROGRESS' };
+          } catch (statusErr) {
+            console.warn('Failed to auto-update task status to IN_PROGRESS:', statusErr);
+          }
+        }
+        setTask(resolvedTask);
+        if (resolvedTask.submissionDescription) setSubmissionDescription(resolvedTask.submissionDescription);
+        if (resolvedTask.proofDetails) setProofDetails(resolvedTask.proofDetails);
+        if (resolvedTask.deliverableUrl && !resolvedTask.deliverableUrl.includes('/api/google/files/')) {
+          setDeliverableUrl(resolvedTask.deliverableUrl);
+        } else {
+          setDeliverableUrl('');
+        }
       } else {
         setErrorMessage('Task not found or you do not have permission to view it.');
       }
@@ -148,7 +179,7 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [taskId]);
+  }, [taskId, user?.role]);
 
   useEffect(() => {
     loadTask();
@@ -229,14 +260,21 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
       setSubmissionError('Please describe what was completed in this task.');
       return;
     }
+    if (!deliverableUrl.trim() && !proofFile) {
+      setSubmissionError('Please provide a Deliverable Link OR upload a Proof Image/File.');
+      return;
+    }
 
     setIsSubmittingProof(true);
     setSubmissionError('');
     try {
       await api.submitTask(task.id, {
         submissionDescription: submissionDescription.trim(),
-        deliverableUrl: deliverableUrl.trim() || undefined,
+        deliverableUrl: proofFile ? undefined : (deliverableUrl.trim() || undefined),
+        file: proofFile || undefined,
+        sendDirectlyToClient,
       });
+      setProofFile(null);
       setSubmissionSuccess(true);
       setTimeout(() => setSubmissionSuccess(false), 4000);
       await loadTask();
@@ -247,10 +285,53 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
     }
   };
 
+  // Replace or Add Proof directly from portal (syncs with Google Drive)
+  const handleReplaceOrAddProofFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !task) return;
+    setIsManagingProof(true);
+    setProofActionError('');
+    setProofActionMessage('');
+    try {
+      await api.updateTaskProof(task.id, { file });
+      setProofActionMessage(`Proof "${file.name}" saved & synced with Google Drive.`);
+      setTimeout(() => setProofActionMessage(''), 4000);
+      await loadTask();
+    } catch (err: any) {
+      setProofActionError(err.message || 'Failed to update proof file.');
+    } finally {
+      setIsManagingProof(false);
+    }
+  };
+
+  // Delete Proof from Google Drive & Portal
+  const handleDeleteProof = async () => {
+    if (!task) return;
+    if (!window.confirm('Delete this proof from both the portal and Google Drive?')) return;
+    setIsManagingProof(true);
+    setProofActionError('');
+    setProofActionMessage('');
+    try {
+      const res = await api.deleteTaskProof(task.id);
+      setProofActionMessage(
+        res.driveDeleted
+          ? 'Proof deleted from both Google Drive and portal.'
+          : 'Proof removed from portal.'
+      );
+      setTimeout(() => setProofActionMessage(''), 4000);
+      await loadTask();
+    } catch (err: any) {
+      setProofActionError(err.message || 'Failed to delete proof.');
+    } finally {
+      setIsManagingProof(false);
+    }
+  };
+
   // Admin Internal Review Approve & Send to Client
   const handleAdminApprove = async () => {
     if (!task) return;
-    if (!window.confirm(`Approve deliverable and forward "${task.title}" to client for sign-off?`)) return;
+    if (!window.confirm(`Forward "${task.title}" to client for sign-off?`)) return;
     setIsApproving(true);
     try {
       await api.adminApproveTask(task.id);
@@ -259,6 +340,23 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
       console.error('Failed to approve task for client:', err);
     } finally {
       setIsApproving(false);
+    }
+  };
+
+  // Admin Internal Review: Request Changes back to Team Member
+  const handleInternalRequestChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!task || !internalFeedback.trim()) return;
+    setIsRequestingInternalChanges(true);
+    try {
+      await api.adminRequestChanges(task.id, { feedback: internalFeedback.trim() });
+      setShowInternalChangesForm(false);
+      setInternalFeedback('');
+      await loadTask();
+    } catch (err) {
+      console.error('Failed to request internal changes:', err);
+    } finally {
+      setIsRequestingInternalChanges(false);
     }
   };
 
@@ -400,24 +498,24 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
           )}
 
           {isAdminOrSuper && (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#443B30] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl shadow-2xs transition-colors cursor-pointer"
-              >
-                <Edit2 className="h-3.5 w-3.5 text-[#BA954F]" />
-                Edit Task
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsDeleteConfirmOpen(true)}
-                className="p-2 text-[#78716C] hover:text-[#B91C1C] hover:bg-[#FDF2F0] border border-transparent hover:border-[#F5D5D0] rounded-xl transition-colors cursor-pointer"
-                title="Delete Task"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#443B30] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl shadow-2xs transition-colors cursor-pointer"
+            >
+              <Edit2 className="h-3.5 w-3.5 text-[#BA954F]" />
+              Edit Task
+            </button>
+          )}
+          {!isClient && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              className="p-2 text-[#78716C] hover:text-[#B91C1C] hover:bg-[#FDF2F0] border border-transparent hover:border-[#F5D5D0] rounded-xl transition-colors cursor-pointer"
+              title="Delete Task"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
           )}
         </div>
       </div>
@@ -435,8 +533,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
               {task.project.name}
             </span>
           )}
-          <PriorityBadge priority={task.priority} size="md" />
-          <StatusBadge status={task.status} size="md" />
           {task.dueDate && (
             <DeadlineCountdownBadge dueDate={task.dueDate} status={task.status} size="md" />
           )}
@@ -533,43 +629,11 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
         </div>
       )}
 
-      {/* Client Revision Request Callout (if revision requested) */}
-      {isRevisionRequested && task.revisionRequest && (
-        <div className="p-5 bg-[#FDF2F0] border border-[#F5D5D0] rounded-3xl space-y-2 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#B91C1C] uppercase tracking-wider flex items-center gap-1.5">
-              <RefreshCw className="h-4 w-4 text-[#B91C1C]" />
-              Client Requested Revisions
-            </span>
-            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
-              {task.revisionRequest.priority || 'NORMAL'} Priority
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-[#7F1D1D] leading-relaxed font-normal">
-            {task.revisionRequest.feedback}
-          </p>
-          {task.revisionRequest.targetDate && (
-            <p className="text-xs text-[#991B1B] font-mono font-semibold pt-1">
-              Target Completion: {new Date(task.revisionRequest.targetDate).toLocaleDateString()}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Deliverable Approval Lifecycle & Audit Stepper */}
-      {Boolean(
-        task.submittedAt ||
-          task.clientApprovalStatus ||
-          ['REVIEW', 'COMPLETED', 'REVISION_REQUESTED'].includes(task.status)
-      ) && (
-        <ApprovalLifecycleTracker task={task} />
-      )}
-
       {/* Main 2-Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column (What to do & Proof of Work Submission) */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Section 1: What to do / Task Instructions */}
+          {/* Section 1: What to do / Task Instructions (including any Internal or Client Revision Requests) */}
           <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
               <h2 className="text-sm sm:text-base font-serif font-bold text-[#1C1917] flex items-center gap-2">
@@ -577,6 +641,31 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                 What to do / Task Instructions
               </h2>
             </div>
+
+            {isRevisionRequested && task.revisionRequest && (
+              <div className="p-4 bg-[#FDF2F0] border border-[#F5D5D0] rounded-2xl space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#B91C1C] uppercase tracking-wider flex items-center gap-1.5">
+                    <RefreshCw className="h-3.5 w-3.5 text-[#B91C1C]" />
+                    {task.revisionRequest.isInternal
+                      ? `Internal Review: Changes Requested${task.revisionRequest.requestedBy ? ` (by ${task.revisionRequest.requestedBy})` : ''}`
+                      : 'Client Requested Revisions'}
+                  </span>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
+                    {task.revisionRequest.priority || 'NORMAL'} Priority
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#7F1D1D] leading-relaxed font-normal whitespace-pre-wrap">
+                  {task.revisionRequest.feedback}
+                </p>
+                {task.revisionRequest.targetDate && (
+                  <p className="text-xs text-[#991B1B] font-mono font-semibold pt-0.5">
+                    Target Completion: {new Date(task.revisionRequest.targetDate).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="p-4 sm:p-5 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD]">
               <p className="text-xs sm:text-sm text-[#3E3832] leading-relaxed whitespace-pre-wrap font-normal">
                 {task.description?.trim() ? task.description : 'No detailed description provided for this task.'}
@@ -584,128 +673,251 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Submitted Work & Proof Details (If already submitted) */}
-          {isSubmitted && (
-            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
-                <h2 className="text-sm sm:text-base font-serif font-bold text-[#1C1917] flex items-center gap-2">
-                  <FileCheck className="h-4 w-4 text-[#2D6A4F]" />
-                  Submitted Deliverable & Proof of Work
-                </h2>
+          {/* Section 2: Unified Deliverable & Proof of Work Card */}
+          {(isSubmitted || !isClient) && (
+            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#EDE7DD] pb-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-serif font-bold text-[#1C1917] flex items-center gap-2">
+                    <FileCheck className="h-4 w-4 text-[#BA954F]" />
+                    Deliverable &amp; Proof of Work
+                  </h2>
+                  <p className="text-[11px] text-[#78716C] mt-0.5">
+                    Task: <span className="font-semibold text-[#1C1917]">{task.title}</span>
+                    {task.project ? (
+                      <> • Project: <span className="font-semibold text-[#1C1917]">{task.project.name}</span></>
+                    ) : null}
+                  </p>
+                </div>
                 {task.submittedAt && (
-                  <span className="text-[11px] text-[#78716C] font-mono">
-                    Submitted on {new Date(task.submittedAt).toLocaleString()}
+                  <span className="text-[11px] text-[#78716C] font-mono shrink-0">
+                    Submitted {new Date(task.submittedAt).toLocaleString()}
                   </span>
                 )}
               </div>
 
-              <div className="space-y-3.5">
-                {task.submissionDescription && (
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C7E72] block mb-1">
-                      Completion Summary:
-                    </span>
-                    <div className="p-3.5 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD] text-xs sm:text-sm text-[#443B30] whitespace-pre-wrap">
-                      {task.submissionDescription}
+              {/* Current Submitted Proof View & Quick Actions */}
+              {isSubmitted && (
+                <div className="p-4 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD] space-y-3">
+                  {task.submissionDescription && (
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C7E72] block mb-1">
+                        Completion Summary
+                      </span>
+                      <p className="text-xs sm:text-sm text-[#443B30] whitespace-pre-wrap">
+                        {task.submissionDescription}
+                      </p>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {task.proofDetails && (
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C7E72] block mb-1">
-                      Proof of Work / Verification Details:
-                    </span>
-                    <div className="p-3.5 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD] text-xs sm:text-sm text-[#443B30] whitespace-pre-wrap">
-                      {task.proofDetails}
+                  {(task.driveFileName || task.driveFileId) && (
+                    <div className="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-[#EDE7DD]">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-2 rounded-lg bg-[#FAF4EC] border border-[#EDE3D4] text-[#BA954F] shrink-0">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1C1917] truncate">
+                            {task.driveFileName || 'Attached Proof File'}
+                          </p>
+                          <p className="text-[11px] text-[#78716C]">
+                            {task.driveFileSize ? `${(task.driveFileSize / 1024).toFixed(1)} KB • ` : ''}
+                            Saved in Google Drive
+                          </p>
+                        </div>
+                      </div>
                     </div>
+                  )}
+
+                  {proofActionMessage && (
+                    <div className="p-3 bg-[#F0F7F2] border border-[#D1E7DD] text-[#2D6A4F] text-xs font-semibold rounded-xl flex items-center gap-2">
+                      <Check className="h-4 w-4 shrink-0" />
+                      <span>{proofActionMessage}</span>
+                    </div>
+                  )}
+                  {proofActionError && (
+                    <div className="p-3 bg-[#FDF2F0] border border-[#F5D5D0] text-[#B91C1C] text-xs font-semibold rounded-xl flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>{proofActionError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {task.deliverableUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = task.deliverableUrl!;
+                          if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                            api
+                              .openProtectedFile(url, task.driveFileName || 'proof', false)
+                              .catch((err) => alert(err.message || 'Failed to preview proof'));
+                          } else {
+                            const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                            window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-white hover:bg-[#FAF4EC] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Preview Proof</span>
+                      </button>
+                    )}
+
+                    {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
+                      <>
+                        <input
+                          ref={replaceProofInputRef}
+                          type="file"
+                          accept="image/*,video/*,.pdf,.zip"
+                          className="hidden"
+                          onChange={handleReplaceOrAddProofFile}
+                        />
+                        <button
+                          type="button"
+                          disabled={isManagingProof}
+                          onClick={() => replaceProofInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-white hover:bg-[#FAF4EC] border border-[#DFD5C6] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                          <span>{isManagingProof ? 'Updating...' : task.driveFileId ? 'Replace Proof' : 'Add Proof File'}</span>
+                        </button>
+
+                        {(task.driveFileId || task.deliverableUrl) && (
+                          <button
+                            type="button"
+                            disabled={isManagingProof}
+                            onClick={handleDeleteProof}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete Proof</span>
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
-                )}
-
-                {task.deliverableUrl && (
-                  <div className="pt-2">
-                    <a
-                      href={
-                        task.deliverableUrl.startsWith('http')
-                          ? task.deliverableUrl
-                          : `https://${task.deliverableUrl}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      <span>Open Deliverable Asset / Live Preview Link</span>
-                    </a>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Section 3: Submit Work with Proof Form (For Assigned Member / Staff) */}
-          {!isClient && (
-            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
-                <h2 className="text-sm sm:text-base font-serif font-bold text-[#1C1917] flex items-center gap-2">
-                  <Send className="h-4 w-4 text-[#BA954F]" />
-                  {isSubmitted ? 'Update / Re-Submit Deliverable with Proof' : 'Submit Task Deliverable with Proof'}
-                </h2>
-              </div>
-
-              {submissionSuccess && (
-                <div className="p-4 bg-[#F0F7F2] border border-[#D1E7DD] text-[#2D6A4F] text-xs sm:text-sm font-semibold rounded-2xl flex items-center gap-2">
-                  <Check className="h-4 w-4" />
-                  Task deliverable submitted successfully! Awaiting internal review.
                 </div>
               )}
 
-              {submissionError && (
-                <div className="p-4 bg-[#FDF2F0] border border-[#F5D5D0] text-[#B91C1C] text-xs sm:text-sm font-semibold rounded-2xl flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4" />
-                  {submissionError}
+              {/* Submit / Re-Submit Form (For Team Member / Staff when not finally approved) */}
+              {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
+                <div className={isSubmitted ? 'pt-3 border-t border-[#EDE7DD] space-y-4' : 'space-y-4'}>
+                  {isSubmitted && (
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C7E72] flex items-center gap-1.5">
+                      <Send className="h-3.5 w-3.5 text-[#BA954F]" />
+                      {isRevisionRequested ? 'Re-Submit Updated Work & New Proof' : 'Update / Re-Submit Deliverable'}
+                    </h3>
+                  )}
+
+                  {submissionSuccess && (
+                    <div className="p-4 bg-[#F0F7F2] border border-[#D1E7DD] text-[#2D6A4F] text-xs sm:text-sm font-semibold rounded-2xl flex items-center gap-2">
+                      <Check className="h-4 w-4" />
+                      Task deliverable submitted successfully!
+                    </div>
+                  )}
+
+                  {submissionError && (
+                    <div className="p-4 bg-[#FDF2F0] border border-[#F5D5D0] text-[#B91C1C] text-xs sm:text-sm font-semibold rounded-2xl flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4" />
+                      {submissionError}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSubmitDeliverable} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
+                        Completion Summary / Description *
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={submissionDescription}
+                        onChange={(e) => setSubmissionDescription(e.target.value)}
+                        placeholder="Describe what was accomplished, deliverables created, and key highlights..."
+                        className="w-full px-4 py-3 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F] leading-relaxed"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
+                          Deliverable Asset / Preview Link
+                        </label>
+                        <input
+                          type="url"
+                          value={deliverableUrl}
+                          onChange={(e) => setDeliverableUrl(e.target.value)}
+                          placeholder="https://figma.com/... or https://website.com/..."
+                          className="w-full px-4 py-2.5 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
+                          OR Upload Proof Image / Video / File (Saved to Drive)
+                        </label>
+                        <div className="flex items-center gap-2.5 px-3.5 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-2xl">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0">
+                            <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                            Choose File
+                            <input
+                              type="file"
+                              accept="image/*,video/*,.pdf,.zip"
+                              className="hidden"
+                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                            />
+                          </label>
+                          <span className="text-xs text-[#78716C] truncate flex-1">
+                            {proofFile ? proofFile.name : 'No file selected'}
+                          </span>
+                          {proofFile && (
+                            <button
+                              type="button"
+                              onClick={() => setProofFile(null)}
+                              className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer shrink-0"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#78716C]">
+                      * Either paste a live/preview link OR upload a proof image/video/file before submitting. Replacing a file automatically deletes the old version from Drive.
+                    </p>
+
+                    {user?.role === 'TEAM_MEMBER' && (
+                      <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#FAF7F2] border border-[#EDE7DD] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={sendDirectlyToClient}
+                          onChange={(e) => setSendDirectlyToClient(e.target.checked)}
+                          className="h-4 w-4 accent-[#BA954F] rounded cursor-pointer"
+                        />
+                        <span className="text-xs font-semibold text-[#1C1917]">
+                          Send directly to Client (skip internal review if Admin / Super Admin is unavailable)
+                        </span>
+                      </label>
+                    )}
+
+                    <div className="pt-1">
+                      <button
+                        type="submit"
+                        disabled={isSubmittingProof}
+                        className="w-full sm:w-auto px-6 py-3 bg-[#BA954F] hover:bg-[#A17B2F] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-xs transition-all cursor-pointer btn-hover-lift flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <Send className="h-4 w-4" />
+                        {isSubmittingProof
+                          ? 'Submitting Deliverable...'
+                          : sendDirectlyToClient
+                          ? 'Submit Directly to Client'
+                          : 'Submit Deliverable for Internal Review'}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               )}
-
-              <form onSubmit={handleSubmitDeliverable} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
-                    Completion Summary / Description *
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={submissionDescription}
-                    onChange={(e) => setSubmissionDescription(e.target.value)}
-                    placeholder="Describe what was accomplished, deliverables created, and key highlights..."
-                    className="w-full px-4 py-3 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F] leading-relaxed"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
-                    Deliverable Asset / Preview Link (Optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={deliverableUrl}
-                    onChange={(e) => setDeliverableUrl(e.target.value)}
-                    placeholder="https://figma.com/... or https://drive.google.com/..."
-                    className="w-full px-4 py-2.5 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F]"
-                  />
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmittingProof}
-                    className="w-full sm:w-auto px-6 py-3 bg-[#BA954F] hover:bg-[#A17B2F] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-xs transition-all cursor-pointer btn-hover-lift flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                    {isSubmittingProof ? 'Submitting Deliverable...' : 'Submit Deliverable for Internal Review'}
-                  </button>
-                </div>
-              </form>
             </div>
           )}
 
@@ -722,9 +934,9 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                 </span>
               </div>
               <p className="text-xs text-[#443B30] leading-relaxed">
-                The assigned team member has finished work on this task and submitted it for internal quality review. Review the deliverable above. When verified, approve it to forward to the client for final sign-off.
+                The assigned team member has finished work on this task and submitted it for internal quality review. Review the deliverable above. Request internal changes if anything needs fixing, or approve to forward to the client for final sign-off.
               </p>
-              <div className="pt-1">
+              <div className="pt-1 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={handleAdminApprove}
@@ -734,7 +946,58 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                   <CheckCircle2 className="h-4 w-4" />
                   {isApproving ? 'Approving & Forwarding...' : 'Approve & Send to Client for Sign-Off'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowInternalChangesForm((prev) => !prev)}
+                  className="px-5 py-3 bg-white hover:bg-[#FDF2F0] text-[#B91C1C] border border-[#F5D5D0] font-bold text-xs sm:text-sm rounded-2xl transition-all cursor-pointer inline-flex items-center gap-2"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  {showInternalChangesForm ? 'Cancel Changes' : 'Request Changes'}
+                </button>
               </div>
+
+              {showInternalChangesForm && (
+                <form onSubmit={handleInternalRequestChanges} className="pt-3 border-t border-[#EDE3D4] space-y-3">
+                  <textarea
+                    rows={3}
+                    required
+                    value={internalFeedback}
+                    onChange={(e) => setInternalFeedback(e.target.value)}
+                    placeholder="Describe the internal changes needed before sending to client..."
+                    className="w-full px-4 py-3 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F]"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={isRequestingInternalChanges || !internalFeedback.trim()}
+                      className="px-5 py-2.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isRequestingInternalChanges ? 'Sending...' : 'Send Changes to Team Member'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* Section 4a-member: Direct Send to Client for Assigned Team Member when awaiting internal review */}
+          {user?.role === 'TEAM_MEMBER' && isAssignee && task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
+            <div className="bg-[#FAF7F2] rounded-3xl p-6 border border-[#EDE7DD] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#1C1917]">Awaiting Internal Review</h3>
+                <p className="text-xs text-[#78716C]">
+                  If Admin / Super Admin is unavailable, you can send this deliverable directly to the client for review.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAdminApprove}
+                disabled={isApproving}
+                className="px-5 py-2.5 bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-xs rounded-2xl shadow-xs transition-all cursor-pointer shrink-0 inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {isApproving ? 'Sending...' : 'Send Directly to Client'}
+              </button>
             </div>
           )}
 

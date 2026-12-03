@@ -1,5 +1,6 @@
 import React from 'react';
 import { Task } from '../../types';
+import { api } from '../../services/api';
 import {
   CheckCircle2,
   Clock,
@@ -148,18 +149,17 @@ export const ApprovalLifecycleTracker: React.FC<ApprovalLifecycleTrackerProps> =
               : 'Team member has not submitted work for review yet.'}
           </p>
           {task.deliverableUrl && (
-            <a
-              href={
-                task.deliverableUrl.startsWith('http')
-                  ? task.deliverableUrl
-                  : `https://${task.deliverableUrl}`
+            <button
+              type="button"
+              onClick={() =>
+                api
+                  .openProtectedFile(task.deliverableUrl!, task.driveFileName || 'deliverable', false)
+                  .catch((err) => alert(err.message || 'Failed to open deliverable'))
               }
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#BA954F] hover:underline mt-2.5"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#BA954F] hover:underline mt-2.5 cursor-pointer"
             >
               <ExternalLink className="h-3 w-3" /> View Deliverable
-            </a>
+            </button>
           )}
         </div>
 

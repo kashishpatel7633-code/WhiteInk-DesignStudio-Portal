@@ -322,12 +322,14 @@ export const ApprovalLifecycleTracker: React.FC<ApprovalLifecycleTrackerProps> =
           <div className="space-y-2 pt-1">
             <div className="p-3 bg-white/90 rounded-xl border border-[#F5D5D0] space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C] block">
-                Client Revision Instructions:
+                {task.revisionRequest?.isInternal
+                  ? `Internal Review Instructions${task.revisionRequest?.requestedBy ? ` (${task.revisionRequest.requestedBy})` : ''}:`
+                  : 'Client Revision Instructions:'}
               </span>
               <p className="text-xs text-[#7F1D1D] leading-relaxed whitespace-pre-wrap">
                 {task.revisionRequest?.feedback ||
                   task.clientReviewComments ||
-                  'Please review and update the deliverable as requested by the client.'}
+                  'Please review and update the deliverable as requested.'}
               </p>
             </div>
 

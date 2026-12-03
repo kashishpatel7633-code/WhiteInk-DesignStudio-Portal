@@ -191,6 +191,8 @@ export interface RevisionRequest {
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
   targetDate?: string | null;
   files: { name: string; size: string }[];
+  isInternal?: boolean;
+  requestedBy?: string;
   submittedAt: string;
 }
 

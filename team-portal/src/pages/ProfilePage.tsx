@@ -741,7 +741,7 @@ export const ProfilePage: React.FC = () => {
                 type="button"
                 onClick={handleSaveSkills}
                 disabled={skillsSaving}
-                className="btn-gold-primary px-6 py-2.5 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs btn-hover-lift disabled:opacity-50"
+                className="btn-gold-primary rounded-xl px-6 py-2.5 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs btn-hover-lift disabled:opacity-50"
               >
                 {skillsSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {skillsSaving ? 'Saving Skills...' : 'Save Skills & Endorsements'}
@@ -866,36 +866,6 @@ export const ProfilePage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* Studio Role Permissions Matrix (Internal Staff) */}
-      {!isClient && (
-        <div className="bg-white rounded-2xl border border-[#EDE7DD] shadow-[0_4px_24px_rgba(0,0,0,0.03)] p-6 space-y-4">
-          <h3 className="font-serif text-base font-bold text-neutral-900 flex items-center gap-2">
-            <Shield className="h-4 w-4 text-[#BA954F]" />
-            Studio Role Permissions
-          </h3>
-
-          <div className="divide-y divide-[#F3EDE2]">
-            {permissionsList.map((perm) => (
-              <div
-                key={perm.name}
-                className="py-3 flex items-center justify-between text-xs text-neutral-800 font-medium"
-              >
-                <span>{perm.name}</span>
-                {perm.allowed ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#EBF3ED] text-[#2D6A4F] font-semibold border border-[#D1E7D8] text-[11px]">
-                    Granted
-                  </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-neutral-400 font-medium border border-[#EDE7DD] text-[11px]">
-                    Restricted
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
         </div>
       )}
 

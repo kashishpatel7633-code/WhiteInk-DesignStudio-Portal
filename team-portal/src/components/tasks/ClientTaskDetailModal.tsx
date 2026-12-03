@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Task, TaskStatus, Comment } from '../../types';
+import { Task, TaskStatus } from '../../types';
 import { api } from '../../services/api';
 import { PriorityBadge } from '../common/PriorityBadge';
 import { StatusBadge } from '../common/StatusBadge';
@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   RefreshCw,
   Send,
-  MessageSquare,
   AlertTriangle,
   Timer,
   ExternalLink,
@@ -52,52 +51,18 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
   onStatusChange,
 }) => {
   const { user } = useAuth();
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [commentText, setCommentText] = useState('');
-  const [isPosting, setIsPosting] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
-  const [loadingComments, setLoadingComments] = useState(true);
+  const [showInternalChangesForm, setShowInternalChangesForm] = useState(false);
+  const [internalFeedback, setInternalFeedback] = useState('');
+  const [isRequestingInternalChanges, setIsRequestingInternalChanges] = useState(false);
+  const [internalReviewError, setInternalReviewError] = useState('');
 
   const isClient = user?.role === 'CLIENT' || user?.role === 'CLIENT_ADMIN';
   const isAdminOrSuper = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
   const isTeamMember = user?.role === 'TEAM_MEMBER';
   const isAssignee = task?.assignedToId === user?.id;
 
-  const loadComments = useCallback(async () => {
-    if (!task?.id) return;
-    setLoadingComments(true);
-    try {
-      const data = await api.getTaskComments(task.id);
-      setComments(data);
-    } catch {
-      // silently fail
-    } finally {
-      setLoadingComments(false);
-    }
-  }, [task?.id]);
-
-  useEffect(() => {
-    if (task?.id && isOpen) {
-      loadComments();
-    }
-  }, [task?.id, isOpen, loadComments]);
-
   if (!task || !isOpen) return null;
-
-  const handlePostComment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!commentText.trim()) return;
-    setIsPosting(true);
-    try {
-      const newComment = await api.addTaskComment(task.id, commentText.trim());
-      setComments((prev) => [...prev, newComment]);
-      setCommentText('');
-    } catch {
-      // silently fail
-    } finally {
-      setIsPosting(false);
-    }
-  };
 
   const handleApprove = async () => {
     if (!task) return;
@@ -118,10 +83,27 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
     try {
       await api.adminApproveTask(task.id);
       onApproved?.();
-    } catch {
-      // silently fail
+    } catch (err: any) {
+      setInternalReviewError(err?.message || 'Failed to send to client.');
     } finally {
       setIsApproving(false);
+    }
+  };
+
+  const handleInternalRequestChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!task || !internalFeedback.trim()) return;
+    setIsRequestingInternalChanges(true);
+    setInternalReviewError('');
+    try {
+      await api.adminRequestChanges(task.id, { feedback: internalFeedback.trim() });
+      setShowInternalChangesForm(false);
+      setInternalFeedback('');
+      onApproved?.();
+    } catch (err: any) {
+      setInternalReviewError(err?.message || 'Failed to send internal change request.');
+    } finally {
+      setIsRequestingInternalChanges(false);
     }
   };
 
@@ -380,7 +362,9 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#B91C1C] uppercase tracking-wider flex items-center gap-1.5">
                     <RefreshCw className="h-3.5 w-3.5 text-[#B91C1C]" />
-                    Client Revision Feedback
+                    {task.revisionRequest.isInternal
+                      ? `Internal Review Changes${task.revisionRequest.requestedBy ? ` (${task.revisionRequest.requestedBy})` : ''}`
+                      : 'Client Revision Feedback'}
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8]">
                     {task.revisionRequest.priority || 'NORMAL'} Priority
@@ -438,15 +422,18 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
 
                 {task.deliverableUrl && (
                   <div className="pt-1">
-                    <a
-                      href={task.deliverableUrl.startsWith('http') ? task.deliverableUrl : `https://${task.deliverableUrl}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        api
+                          .openProtectedFile(task.deliverableUrl!, task.driveFileName || 'deliverable', false)
+                          .catch((err) => alert(err.message || 'Failed to open deliverable'))
+                      }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-colors cursor-pointer shadow-2xs"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open Deliverable Asset / Link</span>
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>
@@ -460,26 +447,86 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#BA954F] uppercase tracking-wider flex items-center gap-1.5">
                     <FileCheck2 className="h-4 w-4" />
-                    Internal Admin Review Required
+                    Internal Review
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF2E6] text-[#946B2D] border border-[#E8DCC8] uppercase tracking-wider">
-                    Internal Verification
+                    Awaiting Studio Decision
                   </span>
                 </div>
                 <p className="text-xs text-[#443B30] leading-relaxed">
-                  The team member submitted this deliverable for internal quality review. When verified, approve and forward it to the client for final sign-off.
+                  Review the deliverable above. Request internal changes if anything needs fixing, or approve and send directly to the client.
                 </p>
-                <div>
+                {internalReviewError && (
+                  <div className="p-2.5 rounded-xl bg-[#FDF2F0] border border-[#F5D5D0] text-xs font-semibold text-[#B91C1C]">
+                    {internalReviewError}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={handleAdminApprove}
                     disabled={isApproving}
-                    className="px-5 py-2.5 bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer btn-hover-lift inline-flex items-center gap-2 disabled:opacity-50"
+                    className="px-4 py-2.5 bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer btn-hover-lift inline-flex items-center gap-2 disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {isApproving ? 'Forwarding...' : 'Approve & Send to Client for Sign-Off'}
+                    {isApproving ? 'Sending...' : 'Approve & Send to Client'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInternalChangesForm((prev) => !prev)}
+                    className="px-4 py-2.5 bg-white hover:bg-[#FDF2F0] text-[#B91C1C] border border-[#F5D5D0] font-bold text-xs rounded-xl transition-all cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {showInternalChangesForm ? 'Cancel Changes' : 'Request Changes'}
                   </button>
                 </div>
+
+                {showInternalChangesForm && (
+                  <form onSubmit={handleInternalRequestChanges} className="pt-2 space-y-2.5 border-t border-[#EDE3D4]">
+                    <textarea
+                      rows={3}
+                      required
+                      value={internalFeedback}
+                      onChange={(e) => setInternalFeedback(e.target.value)}
+                      placeholder="Describe what changes are needed before sending to the client..."
+                      className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#DFD5C6] rounded-xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F]"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={isRequestingInternalChanges || !internalFeedback.trim()}
+                        className="px-4 py-2 bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {isRequestingInternalChanges ? 'Sending...' : 'Send Changes to Team Member'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Team Member Direct-to-Client Option (When Admin/Super Admin is unavailable) */}
+          {isTeamMember && isAssignee && task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
+            <div className="pt-4">
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#EDE7DD] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-bold text-[#1C1917] block">
+                    Awaiting Internal Review
+                  </span>
+                  <p className="text-[11px] text-[#78716C]">
+                    If Admin / Super Admin is unavailable, you can send this deliverable directly to the client.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAdminApprove}
+                  disabled={isApproving}
+                  className="px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {isApproving ? 'Sending...' : 'Send Directly to Client'}
+                </button>
               </div>
             </div>
           )}
@@ -533,113 +580,6 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
             </div>
           )}
 
-          {/* Collaboration / Discussion Comments Feed */}
-          <div className="pt-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1C1917] uppercase tracking-wider">
-                <MessageSquare className="h-4 w-4 text-[#BA954F]" />
-                Task Discussion Feed
-              </div>
-              {!loadingComments && (
-                <span className="text-[11px] font-semibold text-[#78716C] bg-[#FAF7F2] border border-[#EDE7DD] px-2.5 py-0.5 rounded-full">
-                  {comments.length} {comments.length === 1 ? 'Message' : 'Messages'}
-                </span>
-              )}
-            </div>
-
-            {/* Comments List */}
-            <div className="space-y-3">
-              {loadingComments ? (
-                <div className="text-xs text-[#78716C] font-medium text-center py-4">Loading messages...</div>
-              ) : comments.length === 0 ? (
-                <div className="text-xs text-[#A8A29E] font-medium text-center py-5 bg-white border border-[#EDE7DD] rounded-2xl">
-                  No comments on this task yet. Leave notes or ask questions below.
-                </div>
-              ) : (
-                comments.map((comment) => {
-                  const isMe = comment.userId === user?.id;
-                  const avatarSrc =
-                    comment.user?.profileImage ||
-                    `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(
-                      comment.user?.name || 'User'
-                    )}`;
-
-                  return (
-                    <div
-                      key={comment.id}
-                      className={`flex items-end gap-2.5 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
-                    >
-                      <img
-                        src={avatarSrc}
-                        alt={comment.user?.name}
-                        className="h-8 w-8 rounded-full border border-[#DFD5C6] object-cover shrink-0 shadow-2xs"
-                      />
-                      <div className={`max-w-[80%] space-y-1 ${isMe ? 'items-end' : 'items-start'} flex flex-col`}>
-                        <div className={`flex items-center gap-2 ${isMe ? 'flex-row-reverse' : ''}`}>
-                          <span className="text-[11px] font-bold text-[#1C1917]">
-                            {isMe ? 'You' : comment.user?.name}
-                          </span>
-                          {comment.user?.role && (
-                            <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
-                              {comment.user.role.replace('_', ' ')}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-[#A8A29E] font-mono">
-                            {formatTime(comment.createdAt)}
-                          </span>
-                        </div>
-                        <div
-                          className={`px-3.5 py-2.5 rounded-2xl text-xs font-medium leading-relaxed shadow-2xs ${
-                            isMe
-                              ? 'bg-[#BA954F] text-white rounded-br-xs'
-                              : 'bg-white text-[#1C1917] border border-[#EDE7DD] rounded-bl-xs'
-                          }`}
-                        >
-                          {comment.content}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Comment Form */}
-            <form onSubmit={handlePostComment} className="flex items-end gap-2 pt-2">
-              <img
-                src={
-                  user?.profileImage ||
-                  `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user?.name || 'Me')}`
-                }
-                alt={user?.name}
-                className="h-8 w-8 rounded-full border border-[#DFD5C6] object-cover shrink-0 shadow-2xs"
-              />
-              <div className="flex-1 flex items-end gap-2 bg-white border border-[#DFD5C6] rounded-2xl px-3.5 py-2 focus-within:ring-2 focus-within:ring-[#BA954F]/20 focus-within:border-[#BA954F] transition-all shadow-2xs">
-                <textarea
-                  rows={1}
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      if (commentText.trim()) handlePostComment(e as any);
-                    }
-                  }}
-                  placeholder="Type a message or note regarding this task... (Enter to send)"
-                  className="flex-1 bg-transparent text-xs text-[#1C1917] placeholder-[#A8A29E] resize-none focus:outline-none leading-relaxed font-normal"
-                  style={{ minHeight: '22px', maxHeight: '90px' }}
-                />
-                <button
-                  type="submit"
-                  disabled={isPosting || !commentText.trim()}
-                  className="p-1.5 text-white bg-[#BA954F] hover:bg-[#A17B2F] disabled:opacity-40 rounded-xl transition-colors cursor-pointer shrink-0 shadow-2xs"
-                  title="Send Message"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       </div>
     </div>,

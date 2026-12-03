@@ -115,10 +115,8 @@ export const DashboardTodayTasksCard: React.FC<DashboardTodayTasksCardProps> = (
                   className="py-3.5 flex items-center justify-between gap-3 group hover:bg-[#FAF8F4]/60 px-1 rounded-lg transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {isDone ? (
+                    {isDone && (
                       <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
-                    ) : (
-                      <span className="w-4 h-4 rounded-full border border-[#D8C6AD] shrink-0 group-hover:border-[#C89B3C] transition-colors" />
                     )}
 
                     <button

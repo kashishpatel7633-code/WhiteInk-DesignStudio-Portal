@@ -167,7 +167,7 @@ export const TodoPage: React.FC = () => {
               setEditingTodo(null);
               setIsModalOpen(true);
             }}
-            className="btn-gold-primary px-4 py-2 text-xs font-semibold inline-flex items-center gap-2"
+            className="btn-gold-primary rounded-xl px-4 py-2 text-xs font-semibold inline-flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
             <span>Create Todo</span>
@@ -305,7 +305,7 @@ export const TodoPage: React.FC = () => {
                     setEditingTodo(null);
                     setIsModalOpen(true);
                   }}
-                  className="btn-gold-primary mt-4 px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="btn-gold-primary rounded-xl mt-4 px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Create First Todo

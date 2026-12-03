@@ -10,16 +10,14 @@ import {
   X,
   Send,
   Loader2,
-  Calendar,
-  Sparkles,
-  ListTodo,
 } from 'lucide-react';
 
 interface EodReportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: () => void | Promise<void>;
   prefillSummary?: DailyActivitySummary | null;
+  isMandatory?: boolean;
 }
 
 export const EodReportModal: React.FC<EodReportModalProps> = ({
@@ -27,11 +25,10 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
   onClose,
   onSuccess,
   prefillSummary,
+  isMandatory = false,
 }) => {
   const [summary, setSummary] = useState<DailyActivitySummary | null>(prefillSummary || null);
   const [summaryNote, setSummaryNote] = useState<string>('');
-  const [blockers, setBlockers] = useState<string>('');
-  const [tomorrowTask, setTomorrowTask] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,9 +80,9 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedTomorrow = tomorrowTask.trim();
-    if (!trimmedTomorrow) {
-      setError('Kal ka task daalna zaroori hai (Tomorrow\'s planned task is mandatory before exit).');
+    const trimmedSummary = summaryNote.trim();
+    if (!trimmedSummary) {
+      setError('End of the Day summary is mandatory before submitting.');
       return;
     }
 
@@ -93,26 +90,17 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
     setError(null);
     try {
       await api.submitEodReport({
-        summaryNote: summaryNote.trim() || undefined,
-        blockers: blockers.trim() || undefined,
+        summaryNote: trimmedSummary,
         completedTasks,
         inProgressTasks,
-        tomorrowTask: trimmedTomorrow,
       });
-      onSuccess();
+      await onSuccess();
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to submit End of Day report.');
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const formatHoursMins = (minutes: number) => {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    if (h > 0) return `${h}h ${m}m`;
-    return `${m}m`;
   };
 
   if (typeof document === 'undefined') return null;
@@ -136,13 +124,15 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 text-[#78716C] hover:text-[#1C1917] hover:bg-white rounded-xl transition-colors cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {!isMandatory && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-[#78716C] hover:text-[#1C1917] hover:bg-white rounded-xl transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         {/* Form Body */}
@@ -161,28 +151,6 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Daily Highlights Banner */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EDE7DD]">
-                  <span className="text-[10px] font-bold text-[#78716C] uppercase tracking-wider">Completed Tasks</span>
-                  <div className="text-xl font-bold text-[#2D6A4F] mt-0.5">
-                    {completedTasks.length}
-                  </div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EDE7DD]">
-                  <span className="text-[10px] font-bold text-[#78716C] uppercase tracking-wider">In Progress</span>
-                  <div className="text-xl font-bold text-[#BA954F] mt-0.5">
-                    {inProgressTasks.length}
-                  </div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EDE7DD] col-span-2 sm:col-span-1">
-                  <span className="text-[10px] font-bold text-[#78716C] uppercase tracking-wider">Total Focus Time</span>
-                  <div className="text-xl font-bold text-[#1C1917] mt-0.5">
-                    {formatHoursMins(summary?.totalLoggedTaskMinutes || 0)}
-                  </div>
-                </div>
-              </div>
-
               {/* Completed Tasks List */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold text-[#1C1917] uppercase tracking-wider flex items-center gap-1.5">
@@ -239,56 +207,19 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
                 </div>
               </div>
 
-              {/* Summary Notes */}
+              {/* End of the Day Summary (Mandatory) */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-[#443B30]">
-                  Daily Work Summary & Accomplishments (Optional):
+                <label htmlFor="eod-summary-input" className="text-xs font-bold text-[#443B30] block">
+                  End of the Day <span className="text-[#9E2A2B] font-bold">*</span>
                 </label>
                 <textarea
-                  rows={2}
+                  id="eod-summary-input"
+                  rows={3}
+                  required
                   value={summaryNote}
                   onChange={(e) => setSummaryNote(e.target.value)}
-                  placeholder="Key progress made today, client feedback addressed..."
+                  placeholder="Write your end of the day summary, key progress made today..."
                   className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#DFD5C6] rounded-xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
-                />
-              </div>
-
-              {/* Tomorrow's Planned Task / Next Day To-Do (Mandatory for Exit) */}
-              <div className="space-y-2 p-4 bg-[#FAF7F2] border border-[#EDE7DD] rounded-2xl">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="eod-tomorrow-task-input" className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5">
-                    <ListTodo className="h-4 w-4 text-[#BA954F]" />
-                    Tomorrow's Planned Task / Next Day To-Do <span className="text-[#9E2A2B] font-bold">*</span>
-                  </label>
-                  <span className="text-[10px] font-bold text-[#BA954F] bg-[#FAF4EC] px-2 py-0.5 rounded-md border border-[#EDE3D4]">
-                    Mandatory for Exit
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#78716C]">
-                  Specify what deliverable/task you will work on tomorrow. This will be automatically added to your to-do list and scheduled with a reminder notification.
-                </p>
-                <input
-                  id="eod-tomorrow-task-input"
-                  type="text"
-                  required
-                  value={tomorrowTask}
-                  onChange={(e) => setTomorrowTask(e.target.value)}
-                  placeholder="e.g., Complete 3D elevation renders and client CAD revision sheet..."
-                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#DFD5C6] rounded-xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
-                />
-              </div>
-
-              {/* Blockers */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-[#443B30]">
-                  Blockers / Assistance Needed (Optional):
-                </label>
-                <input
-                  type="text"
-                  value={blockers}
-                  onChange={(e) => setBlockers(e.target.value)}
-                  placeholder="e.g., Awaiting client logo assets for hero section..."
-                  className="w-full px-3.5 py-2 text-xs bg-white border border-[#DFD5C6] rounded-xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-1 focus:ring-[#BA954F]"
                 />
               </div>
             </>
@@ -296,20 +227,22 @@ export const EodReportModal: React.FC<EodReportModalProps> = ({
 
           {/* Footer Submit */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EDE7DD]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#78716C] hover:text-[#1C1917] hover:bg-[#FAF7F2] rounded-xl transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
+            {!isMandatory && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-semibold text-[#78716C] hover:text-[#1C1917] hover:bg-[#FAF7F2] rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
-              disabled={isSubmitting || isLoading}
-              className="px-5 py-2.5 text-xs font-bold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl shadow-xs transition-all inline-flex items-center gap-2 cursor-pointer btn-hover-lift disabled:opacity-50"
+              disabled={isSubmitting || isLoading || !summaryNote.trim()}
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl shadow-xs transition-all inline-flex items-center gap-2 cursor-pointer btn-hover-lift disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              Submit EOD Report
+              {isMandatory ? 'Submit EOD & Clock Out' : 'Submit EOD Report'}
             </button>
           </div>
         </form>

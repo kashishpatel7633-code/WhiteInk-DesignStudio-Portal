@@ -385,15 +385,18 @@ export const ClientTaskDetailModal: React.FC<ClientTaskDetailModalProps> = ({
 
                 {task.deliverableUrl && (
                   <div className="pt-1">
-                    <a
-                      href={task.deliverableUrl.startsWith('http') ? task.deliverableUrl : `https://${task.deliverableUrl}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        api
+                          .openProtectedFile(task.deliverableUrl!, task.driveFileName || 'deliverable', false)
+                          .catch((err) => alert(err.message || 'Failed to open deliverable'))
+                      }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-colors cursor-pointer shadow-2xs"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open Deliverable Asset / Link</span>
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>

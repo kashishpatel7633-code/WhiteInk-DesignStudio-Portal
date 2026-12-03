@@ -139,7 +139,6 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsLunchEndAlarmActive(true);
       setIsLunchStartAlarmActive(false);
     }
-    soundAlerts.playSiren(2.5);
   }, []);
 
   const dismissShiftEndAlarm = useCallback(() => {
@@ -180,9 +179,10 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     dismissLunchAlarm();
     try {
       await api.startBreak({ breakType: 'LUNCH' });
-      soundAlerts.playSiren(2.5);
       setIsOnBreak(true);
       localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'true');
+      localStorage.removeItem(PERIODIC_CHECKIN_STORAGE_KEY);
+      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
     } catch (e) {
       console.warn('Failed to start lunch break:', e);
     }
@@ -192,9 +192,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     dismissLunchAlarm();
     try {
       await api.endBreak();
-      soundAlerts.playSiren(2.5);
       setIsOnBreak(false);
       localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, 'false');
+      const nextTarget = Date.now() + PERIODIC_CYCLE_SECONDS * 1000;
+      localStorage.setItem(PERIODIC_CHECKIN_STORAGE_KEY, String(nextTarget));
+      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
     } catch (e) {
       console.warn('Failed to end break:', e);
     }
@@ -300,6 +302,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Initialize or maintain 15-min periodic checkin target
   useEffect(() => {
     if (!shouldRunPeriodic) {
+      localStorage.removeItem(PERIODIC_CHECKIN_STORAGE_KEY);
+      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
       if (isPeriodicAlarmActive) {
         setIsPeriodicAlarmActive(false);
         soundAlerts.stopAlarm();
@@ -314,6 +318,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!target || isNaN(target) || target < now - 60000) {
       target = now + PERIODIC_CYCLE_SECONDS * 1000;
       localStorage.setItem(PERIODIC_CHECKIN_STORAGE_KEY, String(target));
+      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
     }
   }, [shouldRunPeriodic, isPeriodicAlarmActive]);
 
@@ -381,7 +386,6 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!localStorage.getItem(lunchStartStorageKey) && !isLunchStartAlarmActive) {
           localStorage.setItem(lunchStartStorageKey, 'true');
           setIsLunchStartAlarmActive(true);
-          soundAlerts.startContinuousAlarm('lunch');
           triggerLocalNotification('White Ink Design Studio', {
             body: '🍱 Lunch Break Time (1:15 PM – 2:00 PM)! Take a break and recharge.',
             icon: '/white-ink-logo.png',
@@ -395,7 +399,6 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!localStorage.getItem(lunchEndStorageKey) && !isLunchEndAlarmActive) {
           localStorage.setItem(lunchEndStorageKey, 'true');
           setIsLunchEndAlarmActive(true);
-          soundAlerts.playSiren(2.5);
           triggerLocalNotification('White Ink Design Studio', {
             body: '🍱 Lunch Break Over (2:00 PM)! Time to resume studio work.',
             icon: '/white-ink-logo.png',
@@ -513,6 +516,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem(ATTENDANCE_ON_BREAK_KEY, String(onBrk));
 
     if (!clockedIn || onBrk) {
+      localStorage.removeItem(PERIODIC_CHECKIN_STORAGE_KEY);
+      setPeriodicSecondsLeft(PERIODIC_CYCLE_SECONDS);
       if (isPeriodicAlarmActive) {
         setIsPeriodicAlarmActive(false);
         soundAlerts.stopAlarm();
@@ -666,13 +671,19 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [activeFocusTask, focusNotes, saveFocusState]);
 
   const cancelFocusTimer = useCallback(() => {
+    targetEndTsRef.current = null;
     setIsFocusTimerActive(false);
     setIsFocusAlarmRinging(false);
-    targetEndTsRef.current = null;
+    setFocusSecondsRemaining(0);
+    setFocusNotes('');
     soundAlerts.stopAlarm();
     setActiveFocusTask(null);
     setIsFocusModalOpen(false);
-    localStorage.removeItem(FOCUS_TIMER_STORAGE_KEY);
+    try {
+      localStorage.removeItem(FOCUS_TIMER_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const logAndCloseFocusTimer = useCallback(async (customNotes?: string) => {
@@ -1206,8 +1217,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <div className="flex items-center justify-between gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={cancelFocusTimer}
-                  className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    cancelFocusTimer();
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] hover:bg-[#FDF2F0] transition-colors cursor-pointer"
                 >
                   Cancel Session
                 </button>

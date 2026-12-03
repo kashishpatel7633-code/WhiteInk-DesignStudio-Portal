@@ -257,6 +257,25 @@ function isUserAuthorizedForFile(userId: string, role: string, fileId: string): 
     }
   }
 
+  // 4. Check SOPs / Brand Books (fileUrl containing fileId)
+  const matchingSops = db.getSOPs().filter(
+    (s: any) => s.fileUrl && s.fileUrl.includes(cleanFileId)
+  );
+  for (const sop of matchingSops) {
+    if (role === 'TEAM_MEMBER') {
+      return true;
+    }
+    if (role === 'CLIENT' || role === 'CLIENT_ADMIN') {
+      if (
+        sop.category.toLowerCase().includes('brand') ||
+        sop.createdById === userId ||
+        (user.clientId && (sop as any).clientId === user.clientId)
+      ) {
+        return true;
+      }
+    }
+  }
+
   return false;
 }
 

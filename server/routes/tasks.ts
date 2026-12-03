@@ -3,7 +3,7 @@ import { db, TaskStatus, TaskPriority } from '../db.ts';
 import { requireAuth, AuthenticatedRequest, sanitizeUser } from '../auth.ts';
 import multer from 'multer';
 import XLSX from 'xlsx';
-import { uploadFileToDrive, ensureProjectFolderStructure } from '../services/google/drive.ts';
+import { uploadFileToDrive, replaceFileInDrive, deleteDriveFile, ensureProjectFolderStructure } from '../services/google/drive.ts';
 import {
   sendTaskSubmittedForReviewEmail,
   sendRevisionRequestedEmail,
@@ -1096,17 +1096,19 @@ tasksRouter.patch('/:id/approve', requireAuth, (req: AuthenticatedRequest, res: 
   return res.json(updated);
 });
 
-// PATCH /api/tasks/:id/admin-approve (SUPER_ADMIN, ADMIN only)
+// PATCH /api/tasks/:id/admin-approve (SUPER_ADMIN, ADMIN, or assigned TEAM_MEMBER can send directly to client)
 tasksRouter.patch('/:id/admin-approve', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const currentUser = req.user!;
   const { id } = req.params;
 
-  if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'ADMIN') {
-    return res.status(403).json({ message: 'Only admins can approve internal review.' });
-  }
-
   const task = db.getTaskById(id);
   if (!task) return res.status(404).json({ message: 'Task not found.' });
+
+  const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN';
+  const isAssignedMember = currentUser.role === 'TEAM_MEMBER' && task.assignedToId === currentUser.id;
+  if (!isAdmin && !isAssignedMember) {
+    return res.status(403).json({ message: 'Only studio admins or the assigned team member can send this task to the client.' });
+  }
 
   if (task.clientApprovalStatus !== 'INTERNAL_REVIEW') {
     return res.status(400).json({ message: 'Task is not awaiting internal studio review.' });
@@ -1120,6 +1122,17 @@ tasksRouter.patch('/:id/admin-approve', requireAuth, (req: AuthenticatedRequest,
     adminApprovedAt: new Date().toISOString(),
   });
 
+  db.logActivity({
+    id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    userId: currentUser.id,
+    action: isAdmin ? 'TASK_ADMIN_APPROVED' : 'TASK_SENT_TO_CLIENT',
+    entityType: 'TASK',
+    entityId: id,
+    details: isAdmin
+      ? `Internal review approved for "${task.title}" and sent to client for sign-off`
+      : `${currentUser.name} sent task "${task.title}" directly to client for review & sign-off`,
+  });
+
   const project = db.getProjectById(task.projectId);
   if (project) {
     const client = db.getClientById(project.clientId);
@@ -1129,7 +1142,9 @@ tasksRouter.patch('/:id/admin-approve', requireAuth, (req: AuthenticatedRequest,
         id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         userId: clientUser.id,
         title: 'Task Deliverable Ready for Approval',
-        message: `Studio Admin approved deliverable for "${task.title}". It is now ready for your final review.`,
+        message: isAdmin
+          ? `Studio Admin approved deliverable for "${task.title}". It is now ready for your final review.`
+          : `${currentUser.name} submitted deliverable for "${task.title}". It is now ready for your review.`,
         type: 'APPROVAL_REQUESTED',
         linkUrl: `/projects/${task.projectId}`,
         isRead: false,
@@ -1151,6 +1166,67 @@ tasksRouter.patch('/:id/admin-approve', requireAuth, (req: AuthenticatedRequest,
   broadcastUpdate('tasks', 'admin-approve', updated);
   broadcastUpdate('approvals', 'update', updated);
 
+  return res.json(updated);
+});
+
+// PATCH /api/tasks/:id/admin-revision (SUPER_ADMIN, ADMIN — request internal changes before sending to client)
+tasksRouter.patch('/:id/admin-revision', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const currentUser = req.user!;
+  const { id } = req.params;
+  const { feedback, priority, targetDate } = req.body || {};
+
+  if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'ADMIN') {
+    return res.status(403).json({ message: 'Only admins can request internal review changes.' });
+  }
+  if (!feedback || !feedback.trim()) {
+    return res.status(400).json({ message: 'Please describe the changes needed.' });
+  }
+
+  const task = db.getTaskById(id);
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+
+  const revisionRequest = {
+    feedback: feedback.trim(),
+    priority: (priority as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT') || 'MEDIUM',
+    targetDate: targetDate || null,
+    files: [],
+    requestedBy: currentUser.name,
+    isInternal: true,
+    submittedAt: new Date().toISOString(),
+  };
+
+  const updated = db.updateTask(id, {
+    status: 'REVISION_REQUESTED',
+    revisionRequest: JSON.stringify(revisionRequest),
+    clientApprovalStatus: 'REJECTED',
+    clientReviewComments: `[Internal Review] ${feedback.trim()}`,
+    reviewedById: currentUser.id,
+    reviewedAt: new Date().toISOString(),
+  });
+
+  db.logActivity({
+    id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    userId: currentUser.id,
+    action: 'INTERNAL_REVISION_REQUESTED',
+    entityType: 'TASK',
+    entityId: id,
+    details: `Internal review requested changes on "${task.title}": ${feedback.trim().slice(0, 120)}`,
+  });
+
+  if (task.assignedToId) {
+    db.createNotification({
+      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      userId: task.assignedToId,
+      title: 'Internal Review: Changes Requested',
+      message: `${currentUser.name} requested internal changes on "${task.title}": ${feedback.trim().slice(0, 120)}`,
+      type: 'TASK_STATUS',
+      linkUrl: `/projects/${task.projectId}`,
+      isRead: false,
+    });
+  }
+
+  broadcastUpdate('tasks', 'admin-revision', updated);
+  broadcastUpdate('approvals', 'update', updated);
   return res.json(updated);
 });
 
@@ -1221,7 +1297,8 @@ tasksRouter.patch('/:id/progress', requireAuth, (req: AuthenticatedRequest, res:
 tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: AuthenticatedRequest, res: Response) => {
   const currentUser = req.user!;
   const { id } = req.params;
-  const { submissionDescription, proofDetails, deliverableUrl } = req.body;
+  const { submissionDescription, proofDetails, deliverableUrl, sendDirectlyToClient } = req.body;
+  const directToClient = sendDirectlyToClient === true || sendDirectlyToClient === 'true';
 
   if (currentUser.role !== 'TEAM_MEMBER') {
     return res.status(403).json({ message: 'Only the assigned team member can submit this task.' });
@@ -1243,11 +1320,11 @@ tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: 
   const project = db.getProjectById(task.projectId);
   const isRevisionSubmission = task.status === 'REVISION_REQUESTED' || Boolean(task.revisionRequest);
 
-  // Handle uploaded file if present
-  let driveFileId: string | null = null;
-  let driveFileName: string | null = null;
-  let driveFileSize: number | null = null;
-  let driveFileMimeType: string | null = null;
+  // Handle uploaded file if present (replace existing Drive file in-place when resubmitting to avoid Drive clutter)
+  let driveFileId: string | null = task.driveFileId || null;
+  let driveFileName: string | null = task.driveFileName || null;
+  let driveFileSize: number | null = task.driveFileSize ?? null;
+  let driveFileMimeType: string | null = task.driveFileMimeType || null;
   let fileDeliverableUrl: string | null = null;
 
   if (req.file) {
@@ -1256,6 +1333,14 @@ tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: 
     driveFileMimeType = req.file.mimetype;
 
     try {
+      // Delete old Drive file first so Drive doesn't fill up and Preview Proof always loads the new file
+      if (task.driveFileId) {
+        await deleteDriveFile(task.driveFileId).catch((err) =>
+          console.warn('[DRIVE] Failed to delete previous proof file:', err?.message)
+        );
+        driveFileId = null;
+      }
+
       if (project) {
         const hierarchy = await ensureProjectFolderStructure({
           id: project.id,
@@ -1289,10 +1374,10 @@ tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: 
   const updated = db.updateTask(id, {
     status: 'REVIEW',
     progress: 100,
-    clientApprovalStatus: 'INTERNAL_REVIEW', // Two-tier flow: Studio Admin reviews first
+    clientApprovalStatus: directToClient ? 'PENDING' : 'INTERNAL_REVIEW', // Direct to client or Studio Admin internal review
     submissionDescription: submissionDescription.trim(),
     proofDetails: (proofDetails && proofDetails.trim()) || 'Task completed and verified.',
-    deliverableUrl: deliverableUrl?.trim() || fileDeliverableUrl || null,
+    deliverableUrl: fileDeliverableUrl || deliverableUrl?.trim() || null,
     driveFileId: driveFileId || undefined,
     driveFileName: driveFileName || undefined,
     driveFileSize: driveFileSize || undefined,
@@ -1306,29 +1391,48 @@ tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: 
   });
 
   // Log activity to maintain complete history
+  const proofInfo = driveFileName ? ` [Proof: ${driveFileName}]` : deliverableUrl?.trim() ? ` [Link: ${deliverableUrl.trim()}]` : '';
   db.logActivity({
     id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     userId: currentUser.id,
-    action: isRevisionSubmission ? 'TASK_REVISION_SUBMITTED' : 'TASK_SUBMITTED',
+    action: directToClient ? 'TASK_SENT_TO_CLIENT' : (isRevisionSubmission ? 'TASK_REVISION_SUBMITTED' : 'TASK_SUBMITTED'),
     entityType: 'TASK',
     entityId: id,
-    details: isRevisionSubmission
-      ? `Submitted revised work for task "${task.title}" (Awaiting Admin Review)`
-      : `Submitted task for internal review "${task.title}"`,
+    details: directToClient
+      ? `Submitted task "${task.title}" directly to client for review${proofInfo}`
+      : isRevisionSubmission
+      ? `Submitted revised work for task "${task.title}" (Awaiting Admin Review)${proofInfo}`
+      : `Submitted task for internal review "${task.title}"${proofInfo}`,
   });
 
-  // Notify Admins and Super Admins for internal review before dispatching to client
-  const adminRecipients = db.getUsers().filter((u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN');
-  for (const admin of adminRecipients) {
-    db.createNotification({
-      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      userId: admin.id,
-      title: isRevisionSubmission ? 'Task Revision Submitted for Internal Review' : 'Task Deliverable Submitted for Internal Review',
-      message: `${currentUser.name} submitted task "${task.title}" for studio review before sending to client.`,
-      type: 'APPROVAL_REQUESTED',
-      linkUrl: `/projects/${task.projectId}`,
-      isRead: false,
-    });
+  if (directToClient && project) {
+    const client = db.getClientById(project.clientId);
+    const clientUser = client ? db.getUsers().find((u) => u.clientId === client.id || u.email.toLowerCase() === client.email.toLowerCase()) : null;
+    if (clientUser) {
+      db.createNotification({
+        id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        userId: clientUser.id,
+        title: 'Task Deliverable Ready for Review',
+        message: `${currentUser.name} submitted deliverable for "${task.title}". It is ready for your review.`,
+        type: 'APPROVAL_REQUESTED',
+        linkUrl: `/projects/${task.projectId}`,
+        isRead: false,
+      });
+    }
+  } else {
+    // Notify Admins and Super Admins for internal review before dispatching to client
+    const adminRecipients = db.getUsers().filter((u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN');
+    for (const admin of adminRecipients) {
+      db.createNotification({
+        id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        userId: admin.id,
+        title: isRevisionSubmission ? 'Task Revision Submitted for Internal Review' : 'Task Deliverable Submitted for Internal Review',
+        message: `${currentUser.name} submitted task "${task.title}" for studio review before sending to client.`,
+        type: 'APPROVAL_REQUESTED',
+        linkUrl: `/projects/${task.projectId}`,
+        isRead: false,
+      });
+    }
   }
 
   broadcastUpdate('tasks', 'submit', updated);
@@ -1337,13 +1441,188 @@ tasksRouter.post('/:id/submit', requireAuth, upload.single('file'), async (req: 
   return res.json(updated);
 });
 
-// DELETE /api/tasks/:id (SUPER_ADMIN and ADMIN)
+// PUT /api/tasks/:id/proof — Replace, update, or add a proof file/link directly from portal (syncs with Google Drive)
+tasksRouter.put('/:id/proof', requireAuth, upload.single('file'), async (req: AuthenticatedRequest, res: Response) => {
+  const currentUser = req.user!;
+  const { id } = req.params;
+  const { deliverableUrl, submissionDescription, proofDetails } = req.body || {};
+
+  const task = db.getTaskById(id);
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+
+  const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN';
+  const isAssignedMember = currentUser.role === 'TEAM_MEMBER' && task.assignedToId === currentUser.id;
+  if (!isAdmin && !isAssignedMember) {
+    return res.status(403).json({ message: 'Only the assigned team member or an admin can update task proofs.' });
+  }
+  if (!isAdmin && task.clientApprovalStatus === 'APPROVED') {
+    return res.status(400).json({ message: 'Approved task proofs cannot be modified.' });
+  }
+
+  if (!req.file && !deliverableUrl?.trim() && submissionDescription === undefined && proofDetails === undefined) {
+    return res.status(400).json({ message: 'Please provide a proof file, deliverable URL, or updated details.' });
+  }
+
+  const hadExistingProof = Boolean(task.driveFileId || task.deliverableUrl);
+  const previousFileName = task.driveFileName;
+  const project = db.getProjectById(task.projectId);
+
+  let driveFileId = task.driveFileId || null;
+  let driveFileName = task.driveFileName || null;
+  let driveFileSize = task.driveFileSize ?? null;
+  let driveFileMimeType = task.driveFileMimeType || null;
+  let nextDeliverableUrl = deliverableUrl !== undefined ? (deliverableUrl.trim() || null) : (task.deliverableUrl || null);
+
+  if (req.file) {
+    driveFileName = req.file.originalname;
+    driveFileSize = req.file.size;
+    driveFileMimeType = req.file.mimetype;
+
+    try {
+      // Delete old Drive file first so old versions do not accumulate and Preview Proof loads the new file
+      if (task.driveFileId) {
+        await deleteDriveFile(task.driveFileId).catch((err) =>
+          console.warn('[DRIVE] Failed to delete previous proof file:', err?.message)
+        );
+        driveFileId = null;
+      }
+
+      if (project) {
+        const hierarchy = await ensureProjectFolderStructure({
+          id: project.id,
+          name: project.name,
+          clientId: project.clientId,
+          driveFolderId: project.driveFolderId,
+        });
+        const targetFolderId =
+          task.status === 'REVISION_REQUESTED'
+            ? (hierarchy.structure?.subfolders.revisions || hierarchy.structure?.projectFolderId)
+            : (hierarchy.structure?.subfolders.proofs || hierarchy.structure?.projectFolderId);
+
+        if (targetFolderId) {
+          const uploadRes = await uploadFileToDrive({
+            filename: req.file.originalname,
+            mimeType: req.file.mimetype,
+            buffer: req.file.buffer,
+            folderId: targetFolderId,
+          });
+          if (uploadRes.success && uploadRes.fileId) {
+            driveFileId = uploadRes.fileId;
+            nextDeliverableUrl = `/api/google/files/${uploadRes.fileId}/view`;
+          }
+        }
+      }
+    } catch (driveErr: any) {
+      console.warn('[DRIVE] Proof replace/upload failed:', driveErr?.message);
+    }
+  }
+
+  const updated = db.updateTask(id, {
+    driveFileId,
+    driveFileName,
+    driveFileSize,
+    driveFileMimeType,
+    deliverableUrl: nextDeliverableUrl,
+    ...(submissionDescription !== undefined && { submissionDescription: submissionDescription.trim() }),
+    ...(proofDetails !== undefined && { proofDetails: proofDetails.trim() }),
+    submittedById: task.submittedById || currentUser.id,
+    submittedAt: task.submittedAt || new Date().toISOString(),
+  });
+
+  const action = hadExistingProof ? 'TASK_PROOF_REPLACED' : 'TASK_PROOF_ADDED';
+  const detailText = req.file
+    ? hadExistingProof
+      ? `Replaced proof "${previousFileName || 'previous file'}" with "${req.file.originalname}" in Drive & Portal`
+      : `Added proof file "${req.file.originalname}" to task "${task.title}"`
+    : `Updated deliverable link/details for task "${task.title}"`;
+
+  db.logActivity({
+    id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    userId: currentUser.id,
+    action,
+    entityType: 'TASK',
+    entityId: id,
+    details: detailText,
+  });
+
+  broadcastUpdate('tasks', 'proof_update', updated);
+  broadcastUpdate('approvals', 'proof_update', updated);
+  return res.json(updated);
+});
+
+// DELETE /api/tasks/:id/proof — Delete task proof from Google Drive and portal
+tasksRouter.delete('/:id/proof', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const currentUser = req.user!;
+  const { id } = req.params;
+
+  const task = db.getTaskById(id);
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+
+  const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN';
+  const isAssignedMember = currentUser.role === 'TEAM_MEMBER' && task.assignedToId === currentUser.id;
+  if (!isAdmin && !isAssignedMember) {
+    return res.status(403).json({ message: 'Only the assigned team member or an admin can delete task proofs.' });
+  }
+  if (!isAdmin && task.clientApprovalStatus === 'APPROVED') {
+    return res.status(400).json({ message: 'Approved task proofs cannot be deleted.' });
+  }
+
+  const deletedFileName = task.driveFileName || task.deliverableUrl || 'proof';
+  let driveDeleted = false;
+
+  if (task.driveFileId) {
+    try {
+      const delRes = await deleteDriveFile(task.driveFileId);
+      driveDeleted = delRes.success;
+    } catch (err: any) {
+      console.warn('[DRIVE] Failed to delete proof file from Drive:', err?.message);
+    }
+  }
+
+  const isDriveUrl = task.deliverableUrl?.includes('/api/google/files/');
+  const updated = db.updateTask(id, {
+    driveFileId: null,
+    driveFileName: null,
+    driveFileSize: null,
+    driveFileMimeType: null,
+    deliverableUrl: isDriveUrl || req.query.clearUrl === 'true' ? null : task.deliverableUrl,
+  });
+
+  db.logActivity({
+    id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    userId: currentUser.id,
+    action: 'TASK_PROOF_DELETED',
+    entityType: 'TASK',
+    entityId: id,
+    details: `Deleted proof "${deletedFileName}"${task.driveFileId ? (driveDeleted ? ' (removed from Google Drive)' : ' (cleared from portal)') : ''}`,
+  });
+
+  broadcastUpdate('tasks', 'proof_delete', updated);
+  broadcastUpdate('approvals', 'proof_delete', updated);
+  return res.json({ message: 'Proof deleted successfully.', driveDeleted, task: updated });
+});
+
+// GET /api/tasks/:id/history — Get complete Proof & Work History for a task
+tasksRouter.get('/:id/history', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const task = db.getTaskById(id);
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+
+  const activities = db
+    .getActivities({ entityType: 'TASK', limit: 500 })
+    .filter((a) => a.entityId === id)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return res.json(activities);
+});
+
+// DELETE /api/tasks/:id (SUPER_ADMIN, ADMIN, and TEAM_MEMBER)
 tasksRouter.delete('/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const currentUser = req.user!;
   const { id } = req.params;
 
-  if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'ADMIN') {
-    return res.status(403).json({ message: 'Only Admins and Super Admins can delete tasks.' });
+  if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'ADMIN' && currentUser.role !== 'TEAM_MEMBER') {
+    return res.status(403).json({ message: 'Only studio admins and team members can delete tasks.' });
   }
 
   const existing = db.getTaskById(id);

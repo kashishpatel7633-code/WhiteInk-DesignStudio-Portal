@@ -1,5 +1,6 @@
 import React from 'react';
 import { Task } from '../../types';
+import { api } from '../../services/api';
 import {
   CheckCircle2,
   Clock,
@@ -153,18 +154,17 @@ export const ApprovalLifecycleTracker: React.FC<ApprovalLifecycleTrackerProps> =
               : 'Team member has not submitted work for review yet.'}
           </p>
           {task.deliverableUrl && (
-            <a
-              href={
-                task.deliverableUrl.startsWith('http')
-                  ? task.deliverableUrl
-                  : `https://${task.deliverableUrl}`
+            <button
+              type="button"
+              onClick={() =>
+                api
+                  .openProtectedFile(task.deliverableUrl!, task.driveFileName || 'deliverable', false)
+                  .catch((err) => alert(err.message || 'Failed to open deliverable'))
               }
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#BA954F] hover:underline mt-2.5"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#BA954F] hover:underline mt-2.5 cursor-pointer"
             >
               <ExternalLink className="h-3 w-3" /> View Deliverable
-            </a>
+            </button>
           )}
         </div>
 
@@ -322,12 +322,14 @@ export const ApprovalLifecycleTracker: React.FC<ApprovalLifecycleTrackerProps> =
           <div className="space-y-2 pt-1">
             <div className="p-3 bg-white/90 rounded-xl border border-[#F5D5D0] space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C] block">
-                Client Revision Instructions:
+                {task.revisionRequest?.isInternal
+                  ? `Internal Review Instructions${task.revisionRequest?.requestedBy ? ` (${task.revisionRequest.requestedBy})` : ''}:`
+                  : 'Client Revision Instructions:'}
               </span>
               <p className="text-xs text-[#7F1D1D] leading-relaxed whitespace-pre-wrap">
                 {task.revisionRequest?.feedback ||
                   task.clientReviewComments ||
-                  'Please review and update the deliverable as requested by the client.'}
+                  'Please review and update the deliverable as requested.'}
               </p>
             </div>
 

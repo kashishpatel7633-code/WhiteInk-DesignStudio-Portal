@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import { useTimer } from '../../context/TimerContext';
 import { triggerLocalNotification, requestPushPermission } from '../../utils/pushNotifications';
 import { soundAlerts } from '../../utils/soundAlerts';
+import { EodReportModal } from '../attendance/EodReportModal';
 import {
   CheckSquare,
   Check,
@@ -55,6 +56,12 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
   const [tomorrowTask, setTomorrowTask] = useState('');
   const [officeStartTime, setOfficeStartTime] = useState<string>('09:00');
   const [officeEndTime, setOfficeEndTime] = useState<string>('18:00');
+  const [showEodModalAfterClockOut, setShowEodModalAfterClockOut] = useState(false);
+  const [pendingClockOutPayload, setPendingClockOutPayload] = useState<{
+    earlyClockOutReason?: string;
+    clockOutReason?: string;
+    tomorrowTask?: string;
+  } | null>(null);
 
   // Load scheduled start and end time
   useEffect(() => {
@@ -175,11 +182,9 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     try {
       if (isOnBreak) {
         await api.endBreak();
-        soundAlerts.playSiren(2.5);
         showToast('Resumed from break.');
       } else {
-        await api.startBreak();
-        soundAlerts.playSiren(2.5);
+        await api.startBreak({ breakType: 'LUNCH' });
         showToast('Lunch break recorded.');
       }
       onAttendanceChange();
@@ -211,57 +216,34 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     }
   };
 
-  const handleConfirmClockOut = async () => {
+  const handleConfirmClockOut = () => {
     const trimmedTask = tomorrowTask.trim();
     if (!trimmedTask) {
       setActionError('Please specify your planned task for tomorrow before marking exit.');
       return;
     }
     setShowClockOutModal(false);
-    setIsProcessing(true);
     setActionError(null);
-    try {
-      await api.clockOut({ tomorrowTask: trimmedTask });
-      setTomorrowTask('');
-      showToast('Shift completed and tomorrow\'s task scheduled.');
-      onAttendanceChange();
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({ tomorrowTask: trimmedTask });
+    setTomorrowTask('');
+    setShowEodModalAfterClockOut(true);
   };
 
-  const handleConfirmEarlyClockOut = async (e?: React.FormEvent) => {
+  const handleConfirmEarlyClockOut = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = earlyReason.trim();
-    const trimmedTask = tomorrowTask.trim();
     if (!trimmed) {
       setActionError('Please provide a reason before clocking out early.');
       return;
     }
-    if (!trimmedTask) {
-      setActionError('Please specify your planned task for tomorrow before marking exit.');
-      return;
-    }
-    setIsProcessing(true);
+    setShowEarlyClockOutModal(false);
     setActionError(null);
-    try {
-      await api.clockOut({
-        earlyClockOutReason: trimmed,
-        clockOutReason: trimmed,
-        tomorrowTask: trimmedTask,
-      });
-      setShowEarlyClockOutModal(false);
-      setEarlyReason('');
-      setTomorrowTask('');
-      showToast('Early exit recorded and tomorrow\'s task scheduled.');
-      onAttendanceChange();
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({
+      earlyClockOutReason: trimmed,
+      clockOutReason: trimmed,
+    });
+    setEarlyReason('');
+    setShowEodModalAfterClockOut(true);
   };
 
   // Test Notification
@@ -541,31 +523,12 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-                <label htmlFor="dashboard-early-tomorrow-task" className="block text-xs font-bold text-neutral-800">
-                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-                </label>
-                <p className="text-[11px] text-neutral-500">
-                  Kal ka task daalna zaroori hai. A reminder notification will be scheduled for tomorrow.
-                </p>
-                <input
-                  id="dashboard-early-tomorrow-task"
-                  type="text"
-                  required
-                  value={tomorrowTask}
-                  onChange={(e) => setTomorrowTask(e.target.value)}
-                  placeholder="e.g., Complete material schedule and 3D elevation renders..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                />
-              </div>
-
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
                 <button
                   type="button"
                   onClick={() => {
                     setShowEarlyClockOutModal(false);
                     setEarlyReason('');
-                    setTomorrowTask('');
                     setActionError(null);
                   }}
                   disabled={isProcessing}
@@ -576,7 +539,7 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmEarlyClockOut()}
-                  disabled={isProcessing || !earlyReason.trim() || !tomorrowTask.trim()}
+                  disabled={isProcessing || !earlyReason.trim()}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shadow-xs"
                 >
                   {isProcessing ? 'Processing...' : 'Confirm Exit'}
@@ -645,6 +608,26 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
           </div>,
           document.body
         )}
+
+      {/* EOD Report Modal (mandatory before clock-out completes) */}
+      <EodReportModal
+        isOpen={showEodModalAfterClockOut}
+        isMandatory={!!pendingClockOutPayload}
+        onClose={() => {
+          if (!pendingClockOutPayload) {
+            setShowEodModalAfterClockOut(false);
+          }
+        }}
+        onSuccess={async () => {
+          if (pendingClockOutPayload) {
+            await api.clockOut(pendingClockOutPayload);
+            setPendingClockOutPayload(null);
+            showToast('EOD report submitted and clock out recorded.');
+          }
+          setShowEodModalAfterClockOut(false);
+          onAttendanceChange();
+        }}
+      />
     </div>
   );
 };

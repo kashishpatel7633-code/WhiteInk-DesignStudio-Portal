@@ -429,12 +429,19 @@ export const api = {
       method: 'PATCH',
     }),
 
-  submitTask: (id: string, payload: { submissionDescription: string; proofDetails?: string; deliverableUrl?: string; file?: File }) => {
+  adminRequestChanges: (id: string, payload: { feedback: string; priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'; targetDate?: string }) =>
+    request<Task>(`/tasks/${id}/admin-revision`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  submitTask: (id: string, payload: { submissionDescription: string; proofDetails?: string; deliverableUrl?: string; file?: File; sendDirectlyToClient?: boolean }) => {
     if (payload.file) {
       const formData = new FormData();
       formData.append('submissionDescription', payload.submissionDescription);
       if (payload.proofDetails) formData.append('proofDetails', payload.proofDetails);
       if (payload.deliverableUrl) formData.append('deliverableUrl', payload.deliverableUrl);
+      if (payload.sendDirectlyToClient) formData.append('sendDirectlyToClient', 'true');
       formData.append('file', payload.file);
 
       return fetch(`${API_BASE}/tasks/${id}/submit`, {
@@ -453,6 +460,38 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  updateTaskProof: (id: string, payload: { deliverableUrl?: string; submissionDescription?: string; proofDetails?: string; file?: File }) => {
+    if (payload.file) {
+      const formData = new FormData();
+      if (payload.submissionDescription !== undefined) formData.append('submissionDescription', payload.submissionDescription);
+      if (payload.proofDetails !== undefined) formData.append('proofDetails', payload.proofDetails);
+      if (payload.deliverableUrl !== undefined) formData.append('deliverableUrl', payload.deliverableUrl);
+      formData.append('file', payload.file);
+
+      return fetch(`${API_BASE}/tasks/${id}/proof`, {
+        method: 'PUT',
+        headers: getAuthHeader(),
+        body: formData,
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'Failed to update proof');
+        return data as Task;
+      });
+    }
+
+    return request<Task>(`/tasks/${id}/proof`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteTaskProof: (id: string, clearUrl = false) =>
+    request<{ message: string; driveDeleted: boolean; task: Task }>(`/tasks/${id}/proof${clearUrl ? '?clearUrl=true' : ''}`, {
+      method: 'DELETE',
+    }),
+
+  getTaskHistory: (id: string) => request<any[]>(`/tasks/${id}/history`),
 
   submitRevisionRequest: (id: string, payload: {
     feedback: string;
@@ -782,7 +821,7 @@ export const api = {
   createSOP: (payload: {
     title: string;
     category?: string;
-    content: string;
+    content?: string;
     version?: string;
     tags?: string;
     fileUrl?: string | null;
@@ -797,6 +836,84 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  uploadSopPdf: async (file: File): Promise<{
+    fileUrl: string;
+    downloadUrl: string;
+    fileName: string;
+    fileType: string;
+    driveFileId?: string;
+    storage: 'google_drive' | 'local';
+  }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch(`${API_BASE}/sops/upload-pdf`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeader(),
+      },
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.message || 'Failed to upload SOP PDF.');
+    }
+    return data;
+  },
+
+  openProtectedFile: async (url: string, fileName?: string, download = false): Promise<void> => {
+    if (!url) return;
+    let normalizedUrl = url.trim();
+    if (normalizedUrl.startsWith('https:///api/')) {
+      normalizedUrl = normalizedUrl.replace('https://', '');
+    } else if (normalizedUrl.startsWith('http:///api/')) {
+      normalizedUrl = normalizedUrl.replace('http://', '');
+    } else if (normalizedUrl.startsWith('api/')) {
+      normalizedUrl = `/${normalizedUrl}`;
+    }
+
+    // Data URLs or direct public URLs can be opened directly
+    if (normalizedUrl.startsWith('data:') || (!normalizedUrl.startsWith('/api/') && !normalizedUrl.includes('/api/google/files/'))) {
+      const publicUrl =
+        normalizedUrl.startsWith('data:') || normalizedUrl.startsWith('http://') || normalizedUrl.startsWith('https://')
+          ? normalizedUrl
+          : `https://${normalizedUrl}`;
+      const a = document.createElement('a');
+      a.href = publicUrl;
+      if (download) a.download = fileName || 'document.pdf';
+      else a.target = '_blank';
+      a.rel = 'noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
+
+    const targetUrl = download ? normalizedUrl.replace(/\/view(\?|$)/, '/download$1') : normalizedUrl;
+    const response = await fetch(targetUrl, {
+      headers: {
+        ...getAuthHeader(),
+      },
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to access file.');
+    }
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    if (download) {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName || 'document.pdf';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    } else {
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    }
+  },
 
   updateSOP: (
     id: string,
@@ -949,6 +1066,12 @@ export const api = {
       method: 'DELETE',
     }),
 
+  assignShiftSlot: (payload: { userId?: string; userIds?: string[]; slot: 'SLOT_1' | 'SLOT_2' }) =>
+    request<{ message: string; overrides: any[] }>('/settings/shift-slots', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   // Push Notifications (Native Web Push + VAPID)
   getVapidPublicKey: () => request<{ publicKey: string }>('/push/vapid-key'),
 
@@ -987,11 +1110,32 @@ export const api = {
     description?: string;
     projectId: string;
     deliverableUrl?: string;
-  }) =>
-    request<any>('/approvals', {
+    file?: File;
+  }) => {
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append('title', payload.title);
+      formData.append('projectId', payload.projectId);
+      if (payload.description) formData.append('description', payload.description);
+      if (payload.deliverableUrl) formData.append('deliverableUrl', payload.deliverableUrl);
+      formData.append('file', payload.file);
+
+      return fetch(`${API_BASE}/approvals`, {
+        method: 'POST',
+        headers: getAuthHeader(),
+        body: formData,
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'Failed to submit deliverable');
+        return data;
+      });
+    }
+
+    return request<any>('/approvals', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+  },
 
   updateApproval: (id: string, payload: Partial<{
     status: 'APPROVED' | 'REJECTED' | 'PENDING';

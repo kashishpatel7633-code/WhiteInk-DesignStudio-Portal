@@ -462,6 +462,11 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                         <div className="space-y-2 flex-1 min-w-0">
                           <div className="flex items-center gap-2.5 flex-wrap">
                             {getStatusPill(status)}
+                            {task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
+                              <span className="text-[10px] font-semibold text-[#946B2D] bg-[#FAF2E6] px-2.5 py-0.5 rounded-full border border-[#E8DCC8]">
+                                Awaiting Studio Internal Review
+                              </span>
+                            )}
                             <span className="text-[10px] font-semibold text-[#BA954F] bg-[#FAF4EC] px-2.5 py-0.5 rounded-full border border-[#EDE3D4]">
                               Task approval
                             </span>
@@ -488,19 +493,18 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                               <div className="font-semibold text-[#1C1917] pt-1">Proof</div>
                               <p className="text-[#57534E] font-normal">{task.proofDetails}</p>
                               {task.deliverableUrl && (
-                                <a
-                                  href={
-                                    task.deliverableUrl.startsWith('http')
-                                      ? task.deliverableUrl
-                                      : `https://${task.deliverableUrl}`
-                                  }
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 text-[#BA954F] font-semibold pt-1 hover:underline"
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    api
+                                      .openProtectedFile(task.deliverableUrl!, task.driveFileName || 'deliverable', false)
+                                      .catch((err) => alert(err.message || 'Failed to open deliverable'));
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[#BA954F] font-semibold pt-1 hover:underline cursor-pointer"
                                 >
                                   <ExternalLink className="h-3 w-3" /> View deliverable
-                                </a>
+                                </button>
                               )}
                             </div>
                           )}
@@ -535,13 +539,14 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                                     taskActionLoading === task.id ||
                                     !task.submittedAt ||
                                     !task.submissionDescription?.trim() ||
-                                    !task.proofDetails?.trim() ||
                                     task.status !== 'REVIEW' ||
                                     task.clientApprovalStatus !== 'PENDING'
                                   }
                                   title={
                                     !task.submittedAt
                                       ? 'Task must be submitted before approval'
+                                      : task.clientApprovalStatus === 'INTERNAL_REVIEW'
+                                      ? 'Studio Admin must approve internal review before you can approve'
                                       : undefined
                                   }
                                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed btn-hover-lift"
@@ -551,6 +556,8 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                                     ? 'Approving...'
                                     : !task.submittedAt
                                     ? 'Not Submitted'
+                                    : task.clientApprovalStatus === 'INTERNAL_REVIEW'
+                                    ? 'Awaiting Studio Review'
                                     : 'Approve'}
                                 </button>
                                 <button
@@ -622,19 +629,18 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                   {/* Deliverable URL */}
                   {item.deliverableUrl && (
                     <div className="pt-1">
-                      <a
-                        href={
-                          item.deliverableUrl.startsWith('http')
-                            ? item.deliverableUrl
-                            : `https://${item.deliverableUrl}`
+                      <button
+                        type="button"
+                        onClick={() =>
+                          api
+                            .openProtectedFile(item.deliverableUrl!, `${item.title || 'asset'}-proof`, false)
+                            .catch((err) => alert(err.message || 'Failed to open deliverable'))
                         }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] px-3 py-1.5 rounded-xl border border-[#EDE3D4] transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] px-3 py-1.5 rounded-xl border border-[#EDE3D4] transition-colors cursor-pointer"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>View Deliverable Link / Asset</span>
-                      </a>
+                      </button>
                     </div>
                   )}
 
@@ -855,18 +861,17 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
               <div className="text-xs text-[#78716C] font-medium">Deliverable</div>
               <div className="text-sm font-serif font-bold text-[#1C1917]">{reviewItem.title}</div>
               {reviewItem.deliverableUrl && (
-                <a
-                  href={
-                    reviewItem.deliverableUrl.startsWith('http')
-                      ? reviewItem.deliverableUrl
-                      : `https://${reviewItem.deliverableUrl}`
+                <button
+                  type="button"
+                  onClick={() =>
+                    api
+                      .openProtectedFile(reviewItem.deliverableUrl!, `${reviewItem.title || 'asset'}-proof`, false)
+                      .catch((err) => alert(err.message || 'Failed to inspect asset'))
                   }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-[#BA954F] font-semibold inline-flex items-center gap-1 mt-1 hover:underline"
+                  className="text-xs text-[#BA954F] font-semibold inline-flex items-center gap-1 mt-1 hover:underline cursor-pointer"
                 >
                   <ExternalLink className="h-3 w-3" /> Inspect Asset Link
-                </a>
+                </button>
               )}
             </div>
 

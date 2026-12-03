@@ -387,6 +387,13 @@ model SOPDocument {
   content     String
   version     String   @default("1.0")
   tags        String?  // Comma-separated or JSON string
+  fileUrl     String?
+  fileName    String?
+  fileType    String?
+  logoUrl     String?
+  brandColors String?
+  typography  String?
+  clientId    String?
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

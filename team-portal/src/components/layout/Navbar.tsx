@@ -158,7 +158,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Right Action Cluster */}
       <div className="flex items-center gap-2 sm:gap-3">
         {/* Global Live Search */}
-        <div ref={searchRef} className="relative hidden md:block">
+        <div ref={searchRef} data-tour="navbar-search" className="relative hidden md:block">
           <div className="relative flex items-center">
             <Search className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
             <input
@@ -270,7 +270,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Quick Add (+) Popover */}
         {isSuperAdminOrAdmin && (
-          <div ref={quickAddRef} className="relative">
+          <div ref={quickAddRef} data-tour="navbar-quick-add" className="relative">
             <button
               type="button"
               onClick={() => setIsQuickAddOpen((v) => !v)}
@@ -351,7 +351,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Role Badge & User Profile */}
         {user && (
-          <div className="flex items-center gap-2.5 pl-2 border-l border-[var(--border)]">
+          <div data-tour="navbar-profile" className="flex items-center gap-2.5 pl-2 border-l border-[var(--border)]">
             <button
               type="button"
               onClick={() => onNavigate?.('/profile')}

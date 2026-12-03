@@ -207,14 +207,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       name: 'Performance Reviews',
       path: '/performance',
       icon: Award,
-      show: isInternalStaff,
+      show: isSuperAdminOrAdmin,
       category: 'OPERATIONS',
     },
     {
       name: 'Reports & Analytics',
       path: '/reports',
       icon: BarChart3,
-      show: isInternalStaff,
+      show: isSuperAdminOrAdmin,
       category: 'OPERATIONS',
     },
     {
@@ -306,6 +306,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={item.name}
                 type="button"
+                data-tour={`nav-${item.path}`}
                 title={isCollapsed ? item.name : undefined}
                 onClick={() => {
                   onNavigate(item.path);
@@ -438,63 +439,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Navigation list */}
         <div className="flex-1 py-4 px-3 overflow-y-auto">
           {categories.map((cat) => renderNavGroup(cat))}
-        </div>
-
-        {/* Sticky Bottom Footer: Workspace/User Status + Logout */}
-        <div className="p-3 border-t border-[var(--border)] bg-[var(--bg-card)] shrink-0">
-          <div
-            className={`flex items-center ${
-              isCollapsed ? 'justify-center flex-col gap-2' : 'justify-between gap-2'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate('/profile');
-                onClose();
-              }}
-              title={isCollapsed ? `${user?.name || 'Profile'} (${user?.role?.replace('_', ' ')})` : undefined}
-              className={`flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-[var(--accent-gold-soft)] transition-all duration-150 cursor-pointer min-w-0 ${
-                isCollapsed ? 'justify-center' : 'flex-1 text-left'
-              }`}
-            >
-              <div className="relative shrink-0">
-                {user?.profileImage ? (
-                  <img
-                    src={user.profileImage}
-                    alt={user.name}
-                    className="w-8 h-8 rounded-full object-cover border border-[var(--border)]"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[var(--accent-gold-soft)] border border-[var(--border)] flex items-center justify-center text-[var(--accent-gold-text)] font-bold text-xs">
-                    {userInitials}
-                  </div>
-                )}
-                <span
-                  className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#16A34A] border-2 border-[var(--bg-card)]"
-                  title="Online"
-                />
-              </div>
-              {!isCollapsed && (
-                <div className="truncate flex-1 min-w-0">
-                  <p className="text-xs font-bold text-[var(--text-primary)] truncate">{user?.name}</p>
-                  <p className="text-[10px] text-[var(--text-muted)] font-medium truncate">
-                    {user?.role?.replace(/_/g, ' ')}
-                  </p>
-                </div>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={logout}
-              className="p-2 text-[var(--text-muted)] hover:text-[#B93232] hover:bg-red-500/10 rounded-xl transition-colors cursor-pointer shrink-0"
-              title="Logout"
-              aria-label="Logout"
-            >
-              <LogOut className="h-4 w-4 stroke-[1.75]" />
-            </button>
-          </div>
         </div>
 
         {/* Desktop Mouse Resize Handle */}

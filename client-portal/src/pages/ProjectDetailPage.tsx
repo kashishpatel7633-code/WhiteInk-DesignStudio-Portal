@@ -708,18 +708,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         <p className="text-xs text-[#78716C] mt-0.5 font-normal">{a.description}</p>
                       )}
                       {a.deliverableUrl && (
-                        <a
-                          href={
-                            a.deliverableUrl.startsWith('http')
-                              ? a.deliverableUrl
-                              : `https://${a.deliverableUrl}`
+                        <button
+                          type="button"
+                          onClick={() =>
+                            api
+                              .openProtectedFile(a.deliverableUrl!, `${a.title || 'asset'}-proof`, false)
+                              .catch((err) => alert(err.message || 'Failed to open asset'))
                           }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-[#BA954F] font-semibold hover:underline mt-1"
+                          className="inline-flex items-center gap-1 text-xs text-[#BA954F] font-semibold hover:underline mt-1 cursor-pointer"
                         >
                           <ExternalLink className="h-3 w-3" /> View Asset
-                        </a>
+                        </button>
                       )}
                     </div>
                     <span

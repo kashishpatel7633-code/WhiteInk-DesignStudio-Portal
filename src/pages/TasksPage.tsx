@@ -237,44 +237,48 @@ export const TasksPage: React.FC<TasksPageProps> = ({
                 }
               }}
             >
-              <div className="space-y-1.5 min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {!isClient && <PriorityBadge priority={task.priority} size="sm" />}
-                  <span className="text-xs font-semibold text-[#78716C]">{task.project?.name || 'Project'}</span>
-                  {task.dueDate && (
-                    <DeadlineCountdownBadge dueDate={task.dueDate} status={task.status} size="sm" />
-                  )}
-                </div>
-                <h3 className="text-sm sm:text-base font-bold text-[#1C1917] leading-snug group-hover:text-[#BA954F] transition-colors">{task.title}</h3>
-                {task.description && (
-                  <p className="text-xs text-[#78716C] line-clamp-1 font-normal">{task.description}</p>
-                )}
-                <div className="flex items-center gap-4 text-xs text-[#78716C] font-normal pt-1">
-                  <span className="flex items-center gap-1">
-                    <UserIcon className="h-3.5 w-3.5 text-[#BA954F]" />
-                    {task.assignedTo?.name || 'Unassigned'}
-                  </span>
-                  {task.dueDate && (
-                    <span className="flex items-center gap-1 font-mono">
-                      <Calendar className="h-3.5 w-3.5 text-[#BA954F]" />
-                      Due {new Date(task.dueDate).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
-
-                {/* Overdue Reason Callout (visible to admins and team members) */}
-                {task.overdueReason && (
-                  <div className="p-2.5 rounded-xl bg-[#FDF2F0] border border-[#F5D5D0] text-xs text-[#B91C1C] flex items-start gap-2 mt-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#B91C1C] mt-0.5" />
-                    <div>
-                      <span className="font-bold">Delay Reason ({task.assignedTo?.name || 'Member'}): </span>
-                      <span className="italic text-red-950">&ldquo;{task.overdueReason}&rdquo;</span>
-                    </div>
+              <div className="flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6 flex-1 min-w-0">
+                {(!isClient || task.dueDate) && (
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {!isClient && <PriorityBadge priority={task.priority} size="sm" />}
+                    {task.dueDate && (
+                      <DeadlineCountdownBadge dueDate={task.dueDate} status={task.status} size="sm" />
+                    )}
                   </div>
                 )}
+
+                <div className="space-y-1 min-w-0 flex-1">
+                  <h3 className="text-sm sm:text-base font-bold text-[#1C1917] leading-snug group-hover:text-[#BA954F] transition-colors truncate">{task.title}</h3>
+                  {task.description && (
+                    <p className="text-xs text-[#78716C] line-clamp-1 font-normal">{task.description}</p>
+                  )}
+                  <div className="flex items-center gap-4 text-xs text-[#78716C] font-normal pt-0.5 flex-wrap">
+                    <span className="flex items-center gap-1.5">
+                      <UserIcon className="h-3.5 w-3.5 text-[#BA954F]" />
+                      {task.assignedTo?.name || 'Unassigned'}
+                    </span>
+                    {task.dueDate && (
+                      <span className="flex items-center gap-1.5 tabular-nums">
+                        <Calendar className="h-3.5 w-3.5 text-[#BA954F]" />
+                        Due {new Date(task.dueDate).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Overdue Reason Callout (visible to admins and team members) */}
+                  {task.overdueReason && (
+                    <div className="p-2.5 rounded-xl bg-[#FDF2F0] border border-[#F5D5D0] text-xs text-[#B91C1C] flex items-start gap-2 mt-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-[#B91C1C] mt-0.5" />
+                      <div>
+                        <span className="font-bold">Delay Reason ({task.assignedTo?.name || 'Member'}): </span>
+                        <span className="italic text-red-950">&ldquo;{task.overdueReason}&rdquo;</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#EDE7DD]">
+              <div className="flex items-center justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-[#EDE7DD] lg:pl-4">
                 {/* Overdue delay button for team member */}
                 {isTaskOrProjectOverdue(task.dueDate, task.status) &&
                   user?.role === 'TEAM_MEMBER' && (

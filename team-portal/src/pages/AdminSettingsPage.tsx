@@ -81,6 +81,7 @@ export const AdminSettingsPage: React.FC = () => {
   });
   const [overrideLoading, setOverrideLoading] = useState(false);
   const [overrideError, setOverrideError] = useState('');
+  const [slotUpdatingUserId, setSlotUpdatingUserId] = useState<string | null>(null);
 
   // Voluntary Password Change State (Part D)
   const [currentPassword, setCurrentPassword] = useState('');
@@ -229,8 +230,9 @@ export const AdminSettingsPage: React.FC = () => {
         api.getUsers().catch(() => []),
       ]);
 
-      if (settingsRes?.settings) {
-        setSettings(settingsRes.settings);
+      const resolvedSettings = (settingsRes as any)?.settings || settingsRes;
+      if (resolvedSettings?.officeStartTime) {
+        setSettings(resolvedSettings);
       }
       setOverrides(overridesRes);
       setUsers(usersRes.filter((u) => u.role !== 'CLIENT' && u.role !== 'CLIENT_ADMIN'));
@@ -336,6 +338,19 @@ export const AdminSettingsPage: React.FC = () => {
       setOverrides((prev) => prev.filter((o) => o.userId !== userId));
     } catch (err: any) {
       alert(err.message || 'Failed to delete schedule override');
+    }
+  };
+
+  const handleAssignSlot = async (userId: string, slot: 'SLOT_1' | 'SLOT_2') => {
+    try {
+      setSlotUpdatingUserId(userId);
+      await api.assignShiftSlot({ userId, slot });
+      const updatedOverrides = await api.getScheduleOverrides().catch(() => []);
+      setOverrides(updatedOverrides);
+    } catch (err: any) {
+      alert(err.message || 'Failed to assign shift slot');
+    } finally {
+      setSlotUpdatingUserId(null);
     }
   };
 
@@ -756,8 +771,108 @@ export const AdminSettingsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Right: Employee Schedule Overrides Table */}
+        {/* Right: Shift Slots & Employee Schedule Overrides */}
         <div className="lg:col-span-6 space-y-6">
+          {/* Shift Slot Allocation Card (9:00 AM - 6:00 PM vs 10:00 AM - 7:00 PM) */}
+          <div className="bg-white rounded-xl border border-gold-300 p-6 shadow-sm space-y-4">
+            <div className="border-b border-gold-200 pb-3">
+              <h2 className="text-base font-extrabold text-black flex items-center gap-2">
+                <Clock className="h-5 w-5 text-gold-600 stroke-[2.5]" />
+                Shift Time Slots Allocation
+              </h2>
+              <p className="text-xs text-black/60 font-medium mt-0.5">
+                Assign team members to 1st Slot (9:00 AM – 6:00 PM) or 2nd Slot (10:00 AM – 7:00 PM). Attendance & late rules automatically follow each member&apos;s assigned slot.
+              </p>
+            </div>
+
+            {(() => {
+              const slot1Members = users.filter((u) => {
+                const ovr = overrides.find((o) => o.userId === u.id);
+                const start = ovr?.customStartTime || (ovr as any)?.officeStartTime || settings.officeStartTime || '09:00';
+                return start !== '10:00';
+              });
+              const slot2Members = users.filter((u) => {
+                const ovr = overrides.find((o) => o.userId === u.id);
+                const start = ovr?.customStartTime || (ovr as any)?.officeStartTime;
+                return start === '10:00';
+              });
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Slot 1: 9:00 AM - 6:00 PM */}
+                  <div className="rounded-xl border border-gold-300 bg-gold-50/30 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-gold-200 pb-2">
+                      <div>
+                        <span className="text-xs font-extrabold text-black block">1st Slot</span>
+                        <span className="text-[11px] font-bold text-gold-800">9:00 AM – 6:00 PM</span>
+                      </div>
+                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-gold-200 text-black border border-gold-400">
+                        {slot1Members.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                      {slot1Members.length === 0 ? (
+                        <p className="text-[11px] text-black/50 italic py-3 text-center">No members in 1st slot</p>
+                      ) : (
+                        slot1Members.map((member) => (
+                          <div key={member.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-gold-200">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-black truncate">{member.name}</p>
+                              <p className="text-[10px] text-black/55 truncate">{member.role.replace('_', ' ')}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={slotUpdatingUserId === member.id}
+                              onClick={() => handleAssignSlot(member.id, 'SLOT_2')}
+                              className="px-2 py-1 text-[10px] font-bold bg-gold-100 hover:bg-gold-200 text-black border border-gold-300 rounded-md transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            >
+                              {slotUpdatingUserId === member.id ? '...' : 'Move to 10–7'}
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Slot 2: 10:00 AM - 7:00 PM */}
+                  <div className="rounded-xl border border-gold-300 bg-amber-50/30 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-gold-200 pb-2">
+                      <div>
+                        <span className="text-xs font-extrabold text-black block">2nd Slot</span>
+                        <span className="text-[11px] font-bold text-amber-800">10:00 AM – 7:00 PM</span>
+                      </div>
+                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-200 text-black border border-amber-400">
+                        {slot2Members.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                      {slot2Members.length === 0 ? (
+                        <p className="text-[11px] text-black/50 italic py-3 text-center">No members in 2nd slot</p>
+                      ) : (
+                        slot2Members.map((member) => (
+                          <div key={member.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-gold-200">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-black truncate">{member.name}</p>
+                              <p className="text-[10px] text-black/55 truncate">{member.role.replace('_', ' ')}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={slotUpdatingUserId === member.id}
+                              onClick={() => handleAssignSlot(member.id, 'SLOT_1')}
+                              className="px-2 py-1 text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-black border border-amber-300 rounded-md transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            >
+                              {slotUpdatingUserId === member.id ? '...' : 'Move to 9–6'}
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
           <div className="bg-white rounded-xl border border-gold-300 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-gold-200 pb-3">
               <div>

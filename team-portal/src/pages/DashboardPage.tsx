@@ -288,7 +288,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <CheckCircle2 className="h-5 w-5 stroke-[1.75]" />
             </div>
             <div>
-              <div className="text-xs font-medium text-[#6C6D78]">In Progress</div>
+              <div className="text-xs font-medium text-[#6C6D78]">Your Tasks</div>
               <div className="text-2xl font-bold text-[#1C1917] tracking-tight leading-snug">
                 {stats.inProgressTasks}
               </div>

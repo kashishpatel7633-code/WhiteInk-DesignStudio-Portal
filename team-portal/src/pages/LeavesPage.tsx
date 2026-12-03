@@ -285,10 +285,7 @@ export const LeavesPage: React.FC<LeavesPageProps> = ({ onNavigate }) => {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold tracking-widest uppercase text-[#BA954F]">
-            Absence & Vacation Administration
-          </span>
-          <h1 className="font-serif text-3xl font-bold text-neutral-900 tracking-tight mt-1 flex items-center gap-2.5">
+          <h1 className="font-serif text-3xl font-bold text-neutral-900 tracking-tight flex items-center gap-2.5">
             <CalendarDays className="h-7 w-7 text-[#BA954F]" />
             Time Off & Leave Management
           </h1>
@@ -301,7 +298,7 @@ export const LeavesPage: React.FC<LeavesPageProps> = ({ onNavigate }) => {
           <button
             type="button"
             onClick={handleOpenApply}
-            className="btn-gold-primary px-4 py-2 text-xs font-semibold inline-flex items-center gap-2"
+            className="btn-gold-primary rounded-xl px-4 py-2 text-xs font-semibold inline-flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
             <span>Apply for Leave</span>

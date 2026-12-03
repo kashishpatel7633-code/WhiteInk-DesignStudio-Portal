@@ -101,6 +101,32 @@ settingsRouter.delete('/overrides/:userId', requireRoles(['SUPER_ADMIN', 'ADMIN'
   }
 });
 
+// POST /shift-slots - Assign one or more team members to Shift Slot 1 (09:00-18:00) or Shift Slot 2 (10:00-19:00)
+settingsRouter.post('/shift-slots', requireRoles(['SUPER_ADMIN', 'ADMIN']), (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { userId, userIds, slot } = req.body || {};
+    if (slot !== 'SLOT_1' && slot !== 'SLOT_2') {
+      return res.status(400).json({ message: 'slot must be SLOT_1 (09:00-18:00) or SLOT_2 (10:00-19:00).' });
+    }
+    const targetIds: string[] = Array.isArray(userIds)
+      ? userIds.filter(Boolean)
+      : userId
+      ? [userId]
+      : [];
+    if (targetIds.length === 0) {
+      return res.status(400).json({ message: 'userId or userIds is required.' });
+    }
+
+    const updated = db.assignShiftSlot(targetIds, slot, req.user!.id);
+    return res.status(200).json({
+      message: `Assigned ${updated.length} member(s) to ${slot === 'SLOT_1' ? '1st Slot (9:00 AM – 6:00 PM)' : '2nd Slot (10:00 AM – 7:00 PM)'}.`,
+      overrides: updated,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ message: err.message || 'Failed to assign shift slot.' });
+  }
+});
+
 // GET /company-drive - Quick access to company drive URL for all company staff & members
 settingsRouter.get('/company-drive', async (req: AuthenticatedRequest, res: Response) => {
   try {

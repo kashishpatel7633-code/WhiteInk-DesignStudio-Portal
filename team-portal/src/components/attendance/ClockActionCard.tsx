@@ -47,6 +47,11 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
   const [officeStartTime, setOfficeStartTime] = useState<string>('09:00');
   const [officeEndTime, setOfficeEndTime] = useState<string>('18:00');
   const [showEodModalAfterClockOut, setShowEodModalAfterClockOut] = useState(false);
+  const [pendingClockOutPayload, setPendingClockOutPayload] = useState<{
+    earlyClockOutReason?: string;
+    clockOutReason?: string;
+    tomorrowTask?: string;
+  } | null>(null);
 
   // Overtime / Work From Home States
   const [showStartOvertimeModal, setShowStartOvertimeModal] = useState(false);
@@ -108,6 +113,8 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
   const activeBreak = attendance?.breaks?.find((b: Break) => !b.endTime) || null;
   const isOnBreak = !!activeBreak;
   const isLunchBreakActive = isOnBreak && activeBreak?.breakType === 'LUNCH';
+  const hasTakenLunchBreak = attendance?.breaks?.some((b: Break) => b.breakType === 'LUNCH') || false;
+  const hasTakenTeaBreak = attendance?.breaks?.some((b: Break) => b.breakType !== 'LUNCH') || false;
 
   const currentHours = currentTime.getHours();
   const currentMins = currentTime.getMinutes();
@@ -272,57 +279,34 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     }
   };
 
-  const handleClockOut = async () => {
+  const handleClockOut = () => {
     const trimmedTask = tomorrowTask.trim();
     if (!trimmedTask) {
       setActionError('Please specify your planned task for tomorrow before clocking out.');
       return;
     }
     setShowClockOutModal(false);
-    setIsProcessing(true);
     setActionError(null);
-    try {
-      await api.clockOut({ tomorrowTask: trimmedTask });
-      setTomorrowTask('');
-      onAttendanceChange();
-      setShowEodModalAfterClockOut(true);
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({ tomorrowTask: trimmedTask });
+    setTomorrowTask('');
+    setShowEodModalAfterClockOut(true);
   };
 
-  const handleEarlyClockOut = async (e?: React.FormEvent) => {
+  const handleEarlyClockOut = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmedReason = earlyReason.trim();
-    const trimmedTask = tomorrowTask.trim();
     if (!trimmedReason) {
       setActionError('Please provide a reason before proceeding with clock out.');
       return;
     }
-    if (!trimmedTask) {
-      setActionError('Please specify your planned task for tomorrow before clocking out.');
-      return;
-    }
-    setIsProcessing(true);
+    setShowEarlyClockOutModal(false);
     setActionError(null);
-    try {
-      await api.clockOut({
-        earlyClockOutReason: trimmedReason,
-        clockOutReason: trimmedReason,
-        tomorrowTask: trimmedTask,
-      });
-      setShowEarlyClockOutModal(false);
-      setEarlyReason('');
-      setTomorrowTask('');
-      onAttendanceChange();
-      setShowEodModalAfterClockOut(true);
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({
+      earlyClockOutReason: trimmedReason,
+      clockOutReason: trimmedReason,
+    });
+    setEarlyReason('');
+    setShowEodModalAfterClockOut(true);
   };
 
   const handleStartBreak = async (breakType: 'LUNCH' | 'REGULAR' = 'REGULAR') => {
@@ -330,7 +314,6 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.startBreak({ breakType });
-      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to start break.');
@@ -344,7 +327,6 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
     setActionError(null);
     try {
       await api.endBreak();
-      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to end break.');
@@ -824,26 +806,26 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                   type="button"
                   id="btn-start-lunch-break"
                   onClick={() => handleStartBreak('LUNCH')}
-                  disabled={isProcessing}
-                  className="px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-2xs transition-all inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                  disabled={isProcessing || hasTakenLunchBreak}
+                  className="px-4 py-2 bg-[#BA954F] hover:bg-[#A17B2F] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-2xs transition-all inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
                 >
                   <UtensilsCrossed className="h-3.5 w-3.5" />
-                  <span>{isProcessing ? 'Starting...' : 'Start Lunch Break'}</span>
+                  <span>{hasTakenLunchBreak ? 'Lunch Break Taken' : isProcessing ? 'Starting...' : 'Start Lunch Break'}</span>
                 </button>
               </div>
 
-              {/* Action Buttons: Short Break & Clock Out */}
+              {/* Action Buttons: Tea Break & Clock Out */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* START REGULAR BREAK Button */}
+                {/* START TEA BREAK Button */}
                 <button
                   type="button"
                   id="btn-start-break"
                   onClick={() => handleStartBreak('REGULAR')}
-                  disabled={isProcessing}
-                  className="btn-gold-secondary py-3.5 px-6 text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                  disabled={isProcessing || hasTakenTeaBreak}
+                  className="btn-gold-secondary py-3.5 px-6 text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Coffee className="h-4 w-4 text-[#BA954F]" />
-                  <span>{isProcessing ? 'Starting Break...' : 'Start Short Break'}</span>
+                  <span>{hasTakenTeaBreak ? 'Tea Break Taken' : isProcessing ? 'Starting Break...' : 'Start Tea Break'}</span>
                 </button>
 
                 {/* CLOCK OUT Button */}
@@ -884,9 +866,13 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                     <span className="font-medium text-neutral-800">
                       {formatShortTime(b.startTime)} — {b.endTime ? formatShortTime(b.endTime) : 'In progress'}
                     </span>
-                    {b.breakType === 'LUNCH' && (
+                    {b.breakType === 'LUNCH' ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
                         🍱 Lunch Break
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
+                        ☕ Tea Break
                       </span>
                     )}
                   </div>
@@ -1039,7 +1025,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
               </div>
 
               <div className="p-3 bg-[#FDF6E9] border border-[#F9E2AF] rounded-xl text-xs text-amber-900 font-medium">
-                You are clocking out outside your regular 6:00 PM shift time. Please provide a reason.
+                You are clocking out outside your regular {officeEndTime} shift time. Please provide a reason.
               </div>
 
               <div className="space-y-1.5">
@@ -1057,31 +1043,12 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-                <label htmlFor="early-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
-                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-                </label>
-                <p className="text-[11px] text-neutral-500">
-                  Kal ka task daalna zaroori hai to complete exit. A reminder notification will be sent.
-                </p>
-                <input
-                  id="early-clockout-tomorrow-task"
-                  type="text"
-                  required
-                  value={tomorrowTask}
-                  onChange={(e) => setTomorrowTask(e.target.value)}
-                  placeholder="e.g., Complete material schedule and 3D elevation renders..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                />
-              </div>
-
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
                 <button
                   type="button"
                   onClick={() => {
                     setShowEarlyClockOutModal(false);
                     setEarlyReason('');
-                    setTomorrowTask('');
                     setActionError(null);
                   }}
                   disabled={isProcessing}
@@ -1093,7 +1060,7 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
                   type="button"
                   id="btn-confirm-early-clockout"
                   onClick={() => handleEarlyClockOut()}
-                  disabled={isProcessing || !earlyReason.trim() || !tomorrowTask.trim()}
+                  disabled={isProcessing || !earlyReason.trim()}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shadow-xs"
                 >
                   {isProcessing ? 'Processing...' : 'Confirm Clock Out'}
@@ -1350,11 +1317,20 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
           document.body
         )}
 
-      {/* EOD Report Modal (auto-opens on clock-out or when user clicks View/Edit) */}
+      {/* EOD Report Modal (mandatory before clock-out completes) */}
       <EodReportModal
         isOpen={showEodModalAfterClockOut}
-        onClose={() => setShowEodModalAfterClockOut(false)}
-        onSuccess={() => {
+        isMandatory={!!pendingClockOutPayload}
+        onClose={() => {
+          if (!pendingClockOutPayload) {
+            setShowEodModalAfterClockOut(false);
+          }
+        }}
+        onSuccess={async () => {
+          if (pendingClockOutPayload) {
+            await api.clockOut(pendingClockOutPayload);
+            setPendingClockOutPayload(null);
+          }
           setShowEodModalAfterClockOut(false);
           onAttendanceChange();
         }}

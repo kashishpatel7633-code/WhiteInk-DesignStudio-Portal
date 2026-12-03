@@ -25,6 +25,7 @@ import {
   RefreshCw,
   ShieldCheck,
   UserCheck,
+  Upload,
 } from 'lucide-react';
 
 interface ApprovalsPageProps {
@@ -54,6 +55,7 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
     description: '',
     projectId: '',
     deliverableUrl: '',
+    file: null as File | null,
   });
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -129,6 +131,7 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
       description: '',
       projectId: projects[0]?.id || '',
       deliverableUrl: '',
+      file: null,
     });
     setSubmitError('');
     setIsSubmitModalOpen(true);
@@ -144,6 +147,10 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
       setSubmitError('Please choose an associated project');
       return;
     }
+    if (!submitForm.deliverableUrl.trim() && !submitForm.file) {
+      setSubmitError('Please provide a Deliverable URL / Link OR upload a Proof Image/File.');
+      return;
+    }
 
     try {
       setSubmitLoading(true);
@@ -154,6 +161,7 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
         description: submitForm.description.trim() || undefined,
         projectId: submitForm.projectId,
         deliverableUrl: submitForm.deliverableUrl.trim() || undefined,
+        file: submitForm.file || undefined,
       });
 
       setIsSubmitModalOpen(false);
@@ -436,9 +444,8 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      {/* Filter Toolbar and KPI Summary */}
+      {/* Filter Toolbar */}
       {renderFilterToolbar()}
-      {renderKPISummary()}
 
       {/* Deliverables List */}
       {loading ? (
@@ -557,19 +564,24 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                                 </>
                               )}
                               {task.deliverableUrl && (
-                                <a
-                                  href={
-                                    task.deliverableUrl.startsWith('http')
-                                      ? task.deliverableUrl
-                                      : `https://${task.deliverableUrl}`
-                                  }
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 text-[#BA954F] font-semibold pt-1 hover:underline"
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const url = task.deliverableUrl!;
+                                    if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                                      api
+                                        .openProtectedFile(url, task.driveFileName || 'proof', false)
+                                        .catch((err) => alert(err.message || 'Failed to preview proof'));
+                                    } else {
+                                      const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                                      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-white hover:bg-[#FAF4EC] px-2.5 py-1 rounded-lg border border-[#EDE3D4] mt-1.5 cursor-pointer transition-colors"
                                 >
-                                  <ExternalLink className="h-3 w-3" /> View deliverable
-                                </a>
+                                  <Eye className="h-3.5 w-3.5" /> Preview Proof
+                                </button>
                               )}
                             </div>
                           )}
@@ -748,19 +760,24 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
                   {/* Deliverable URL */}
                   {item.deliverableUrl && (
                     <div className="pt-1">
-                      <a
-                        href={
-                          item.deliverableUrl.startsWith('http')
-                            ? item.deliverableUrl
-                            : `https://${item.deliverableUrl}`
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] px-3 py-1.5 rounded-xl border border-[#EDE3D4] transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = item.deliverableUrl!;
+                          if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                            api
+                              .openProtectedFile(url, `${item.title}-proof`, false)
+                              .catch((err) => alert(err.message || 'Failed to preview proof'));
+                          } else {
+                            const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                            window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BA954F] hover:text-[#A17B2F] bg-[#FAF4EC] hover:bg-[#F5EFE6] px-3 py-1.5 rounded-xl border border-[#EDE3D4] transition-colors cursor-pointer"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>View Deliverable Link / Asset</span>
-                      </a>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Preview Proof / Asset</span>
+                      </button>
                     </div>
                   )}
 
@@ -918,6 +935,41 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                  OR Upload Proof Image / File (Auto-saved to Drive)
+                </label>
+                <div className="flex items-center gap-2.5 px-3 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0">
+                    <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
+                    Choose File
+                    <input
+                      type="file"
+                      accept="image/*,.pdf,.zip"
+                      className="hidden"
+                      onChange={(e) =>
+                        setSubmitForm({ ...submitForm, file: e.target.files?.[0] || null })
+                      }
+                    />
+                  </label>
+                  <span className="text-xs text-[#78716C] truncate flex-1">
+                    {submitForm.file ? submitForm.file.name : 'No file selected'}
+                  </span>
+                  {submitForm.file && (
+                    <button
+                      type="button"
+                      onClick={() => setSubmitForm({ ...submitForm, file: null })}
+                      className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#78716C] mt-1">
+                  * Either paste a link OR upload an image/file as proof.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1C1917] mb-1">
                   Description & Context
                 </label>
                 <textarea
@@ -992,18 +1044,23 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
               <div className="text-xs text-[#78716C] font-medium">Deliverable</div>
               <div className="text-sm font-serif font-bold text-[#1C1917]">{reviewItem.title}</div>
               {reviewItem.deliverableUrl && (
-                <a
-                  href={
-                    reviewItem.deliverableUrl.startsWith('http')
-                      ? reviewItem.deliverableUrl
-                      : `https://${reviewItem.deliverableUrl}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-[#BA954F] font-semibold inline-flex items-center gap-1 mt-1 hover:underline"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = reviewItem.deliverableUrl!;
+                    if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                      api
+                        .openProtectedFile(url, `${reviewItem.title}-proof`, false)
+                        .catch((err) => alert(err.message || 'Failed to preview proof'));
+                    } else {
+                      const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                  className="text-xs text-[#BA954F] font-semibold inline-flex items-center gap-1 mt-1 hover:underline cursor-pointer"
                 >
-                  <ExternalLink className="h-3 w-3" /> Inspect Asset Link
-                </a>
+                  <Eye className="h-3.5 w-3.5" /> Preview Proof / Asset
+                </button>
               )}
             </div>
 

@@ -142,14 +142,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       name: 'Performance Reviews',
       path: '/performance',
       icon: Award,
-      show: isInternalStaff,
+      show: isSuperAdminOrAdmin,
       category: 'GENERAL',
     },
     {
       name: 'Reports & Analytics',
       path: '/reports',
       icon: BarChart3,
-      show: isInternalStaff,
+      show: isSuperAdminOrAdmin,
       category: 'GENERAL',
     },
     {
@@ -298,35 +298,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {renderNavGroup('General', generalItems)}
           {renderNavGroup('Management', managementItems)}
           {renderNavGroup('Account', accountItems)}
-        </div>
-
-        {/* User Card in Footer */}
-        <div className="p-3.5 border-t border-[#EDE7DD] bg-white/70">
-          <div
-            onClick={() => {
-              onNavigate('/profile');
-              onClose();
-            }}
-            className="flex items-center gap-3 p-2 rounded-xl hover:bg-[#FAF7F2] transition-all duration-150 cursor-pointer border border-transparent hover:border-[#EDE7DD]"
-          >
-            {user?.profileImage ? (
-              <img
-                src={user.profileImage}
-                alt={user.name}
-                className="w-9 h-9 rounded-full object-cover border border-[#DFD5C6] shadow-2xs"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-[#FAF4EC] border border-[#EAE0D0] flex items-center justify-center text-[#BA954F] font-serif font-bold text-xs shadow-2xs">
-                {userInitials}
-              </div>
-            )}
-            <div className="truncate flex-1 min-w-0">
-              <p className="text-xs font-bold text-[#1C1917] truncate">{user?.name}</p>
-              <p className="text-[11px] text-[#78716C] font-medium truncate">
-                {user?.role?.replace('_', ' ')}
-              </p>
-            </div>
-          </div>
         </div>
       </aside>
     </>

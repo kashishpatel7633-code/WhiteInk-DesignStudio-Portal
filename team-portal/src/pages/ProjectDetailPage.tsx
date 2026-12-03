@@ -249,27 +249,14 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           )}
 
           {canManage && (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsEditProjectOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#443B30] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl transition-colors cursor-pointer shadow-2xs"
-              >
-                <Edit2 className="h-3.5 w-3.5" />
-                Edit Project
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingTask(null);
-                  setIsTaskModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl shadow-xs transition-colors cursor-pointer btn-hover-lift"
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[2]" />
-                Add Task
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setIsEditProjectOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#443B30] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl transition-colors cursor-pointer shadow-2xs"
+            >
+              <Edit2 className="h-3.5 w-3.5" />
+              Edit Project
+            </button>
           )}
         </div>
       </div>
@@ -306,24 +293,23 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={project.status} />
-              {!isClient && <PriorityBadge priority={project.priority} />}
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold tracking-tight text-[#1C1917]">
               {project.name}
             </h1>
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#78716C] pt-1">
-              <span className="flex items-center gap-1.5 font-semibold text-[#1C1917]">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#1C1917] font-medium pt-1">
+              <span className="flex items-center gap-1.5">
                 <Building2 className="h-4 w-4 text-[#BA954F]" />
                 {project.client?.company || project.client?.name || 'Client Org'}
               </span>
               {project.startDate && (
-                <span className="flex items-center gap-1.5 font-mono">
+                <span className="flex items-center gap-1.5">
                   <Calendar className="h-4 w-4 text-[#BA954F]" />
                   Started {new Date(project.startDate).toLocaleDateString()}
                 </span>
               )}
               {project.dueDate && (
-                <span className="flex items-center gap-1.5 font-mono text-[#1C1917] font-semibold">
+                <span className="flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-[#BA954F]" />
                   Due {new Date(project.dueDate).toLocaleDateString()}
                 </span>
@@ -712,18 +698,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         <p className="text-xs text-[#78716C] mt-0.5 font-normal">{a.description}</p>
                       )}
                       {a.deliverableUrl && (
-                        <a
-                          href={
-                            a.deliverableUrl.startsWith('http')
-                              ? a.deliverableUrl
-                              : `https://${a.deliverableUrl}`
+                        <button
+                          type="button"
+                          onClick={() =>
+                            api
+                              .openProtectedFile(a.deliverableUrl!, `${a.title || 'asset'}-proof`, false)
+                              .catch((err) => alert(err.message || 'Failed to open asset'))
                           }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-[#BA954F] font-semibold hover:underline mt-1"
+                          className="inline-flex items-center gap-1 text-xs text-[#BA954F] font-semibold hover:underline mt-1 cursor-pointer"
                         >
                           <ExternalLink className="h-3 w-3" /> View Asset
-                        </a>
+                        </button>
                       )}
                     </div>
                     <span

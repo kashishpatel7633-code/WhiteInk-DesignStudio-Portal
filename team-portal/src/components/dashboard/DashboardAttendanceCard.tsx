@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTimer } from '../../context/TimerContext';
 import { Attendance, Break } from '../../types';
 import { api } from '../../services/api';
 import { soundAlerts } from '../../utils/soundAlerts';
@@ -51,6 +52,11 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
   const [officeStartTime, setOfficeStartTime] = useState<string>('09:00');
   const [officeEndTime, setOfficeEndTime] = useState<string>('18:30');
   const [showEodModalAfterClockOut, setShowEodModalAfterClockOut] = useState(false);
+  const [pendingClockOutPayload, setPendingClockOutPayload] = useState<{
+    earlyClockOutReason?: string;
+    clockOutReason?: string;
+    tomorrowTask?: string;
+  } | null>(null);
 
   // Overtime state
   const [showStartOvertimeModal, setShowStartOvertimeModal] = useState(false);
@@ -110,6 +116,13 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
   const isClockedOut = !!attendance?.clockOut;
   const activeBreak = attendance?.breaks?.find((b: Break) => !b.endTime) || null;
   const isOnBreak = !!activeBreak;
+  const hasTakenLunchBreak = attendance?.breaks?.some((b: Break) => b.breakType === 'LUNCH') || false;
+  const hasTakenTeaBreak = attendance?.breaks?.some((b: Break) => b.breakType !== 'LUNCH') || false;
+
+  const { setAttendanceActiveState } = useTimer();
+  useEffect(() => {
+    setAttendanceActiveState(isClockedIn && !isClockedOut, isOnBreak);
+  }, [isClockedIn, isClockedOut, isOnBreak, setAttendanceActiveState]);
 
   // Calculate live working, break, overtime, and effective seconds
   const calculateLiveTimes = () => {
@@ -267,65 +280,41 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
     }
   };
 
-  const handleClockOut = async () => {
+  const handleClockOut = () => {
     const trimmedTask = tomorrowTask.trim();
     if (!trimmedTask) {
       setActionError('Please specify your planned task for tomorrow before clocking out.');
       return;
     }
     setShowClockOutModal(false);
-    setIsProcessing(true);
     setActionError(null);
-    try {
-      await api.clockOut({ tomorrowTask: trimmedTask });
-      setTomorrowTask('');
-      onAttendanceChange();
-      setShowEodModalAfterClockOut(true);
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({ tomorrowTask: trimmedTask });
+    setTomorrowTask('');
+    setShowEodModalAfterClockOut(true);
   };
 
-  const handleEarlyClockOut = async (e?: React.FormEvent) => {
+  const handleEarlyClockOut = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmedReason = earlyReason.trim();
-    const trimmedTask = tomorrowTask.trim();
     if (!trimmedReason) {
       setActionError('Please provide a reason before proceeding with clock out.');
       return;
     }
-    if (!trimmedTask) {
-      setActionError('Please specify your planned task for tomorrow before clocking out.');
-      return;
-    }
-    setIsProcessing(true);
+    setShowEarlyClockOutModal(false);
     setActionError(null);
-    try {
-      await api.clockOut({
-        earlyClockOutReason: trimmedReason,
-        clockOutReason: trimmedReason,
-        tomorrowTask: trimmedTask,
-      });
-      setShowEarlyClockOutModal(false);
-      setEarlyReason('');
-      setTomorrowTask('');
-      onAttendanceChange();
-      setShowEodModalAfterClockOut(true);
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to clock out.');
-    } finally {
-      setIsProcessing(false);
-    }
+    setPendingClockOutPayload({
+      earlyClockOutReason: trimmedReason,
+      clockOutReason: trimmedReason,
+    });
+    setEarlyReason('');
+    setShowEodModalAfterClockOut(true);
   };
 
-  const handleStartBreak = async () => {
+  const handleStartBreak = async (breakType: 'LUNCH' | 'REGULAR' = 'REGULAR') => {
     setIsProcessing(true);
     setActionError(null);
     try {
-      await api.startBreak();
-      soundAlerts.playSiren(2.5);
+      await api.startBreak({ breakType });
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to start break.');
@@ -339,7 +328,6 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
     setActionError(null);
     try {
       await api.endBreak();
-      soundAlerts.playSiren(2.5);
       onAttendanceChange();
     } catch (err: any) {
       setActionError(err.message || 'Failed to end break.');
@@ -699,21 +687,32 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
             <span>{isProcessing ? 'Ending Break...' : 'End Break & Resume Work'}</span>
           </button>
         ) : (
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleStartBreak}
-              disabled={isProcessing}
-              className="py-2.5 px-3 bg-white hover:bg-[#FAF8F4] text-[#8F6918] border border-[#D8C6AD] font-semibold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
-            >
-              <Play className="h-3 w-3 fill-current" />
-              <span>{isProcessing ? 'Starting...' : 'Start Studio Break'}</span>
-            </button>
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleStartBreak('LUNCH')}
+                disabled={isProcessing || hasTakenLunchBreak}
+                className="py-2.5 px-3 bg-white hover:bg-[#FAF8F4] text-[#8F6918] border border-[#D8C6AD] font-semibold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Coffee className="h-3 w-3" />
+                <span>{hasTakenLunchBreak ? 'Lunch Taken' : isProcessing ? 'Starting...' : 'Lunch Break'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStartBreak('REGULAR')}
+                disabled={isProcessing || hasTakenTeaBreak}
+                className="py-2.5 px-3 bg-white hover:bg-[#FAF8F4] text-[#8F6918] border border-[#D8C6AD] font-semibold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Coffee className="h-3 w-3" />
+                <span>{hasTakenTeaBreak ? 'Tea Taken' : isProcessing ? 'Starting...' : 'Tea Break'}</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleInitiateClockOut}
               disabled={isProcessing}
-              className="py-2.5 px-3 bg-[#8E2020] hover:bg-[#751818] text-white font-semibold text-xs rounded-xl shadow-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 px-3 bg-[#8E2020] hover:bg-[#751818] text-white font-semibold text-xs rounded-xl shadow-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>{isProcessing ? 'Clocking Out...' : 'Clock Out for Day'}</span>
@@ -879,31 +878,12 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                 />
               </div>
 
-              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-                <label htmlFor="early-clockout-tomorrow-task" className="block text-xs font-bold text-[#1C1917]">
-                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-                </label>
-                <p className="text-[11px] text-[#78716C]">
-                  Please write your planned task for tomorrow before completing your exit.
-                </p>
-                <input
-                  id="early-clockout-tomorrow-task"
-                  type="text"
-                  required
-                  value={tomorrowTask}
-                  onChange={(e) => setTomorrowTask(e.target.value)}
-                  placeholder="e.g., Complete material schedule and 3D elevation renders..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                />
-              </div>
-
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
                 <button
                   type="button"
                   onClick={() => {
                     setShowEarlyClockOutModal(false);
                     setEarlyReason('');
-                    setTomorrowTask('');
                     setActionError(null);
                   }}
                   disabled={isProcessing}
@@ -915,7 +895,7 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
                   type="button"
                   id="btn-confirm-early-clockout"
                   onClick={() => handleEarlyClockOut()}
-                  disabled={isProcessing || !earlyReason.trim() || !tomorrowTask.trim()}
+                  disabled={isProcessing || !earlyReason.trim()}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shadow-xs"
                 >
                   {isProcessing ? 'Processing...' : 'Confirm Clock Out'}
@@ -1172,11 +1152,20 @@ export const DashboardAttendanceCard: React.FC<DashboardAttendanceCardProps> = (
           document.body
         )}
 
-      {/* EOD Report Modal (auto-opens on clock-out or when user clicks View/Edit) */}
+      {/* EOD Report Modal (mandatory before clock-out completes) */}
       <EodReportModal
         isOpen={showEodModalAfterClockOut}
-        onClose={() => setShowEodModalAfterClockOut(false)}
-        onSuccess={() => {
+        isMandatory={!!pendingClockOutPayload}
+        onClose={() => {
+          if (!pendingClockOutPayload) {
+            setShowEodModalAfterClockOut(false);
+          }
+        }}
+        onSuccess={async () => {
+          if (pendingClockOutPayload) {
+            await api.clockOut(pendingClockOutPayload);
+            setPendingClockOutPayload(null);
+          }
           setShowEodModalAfterClockOut(false);
           onAttendanceChange();
         }}

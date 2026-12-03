@@ -372,6 +372,8 @@ export interface AttendanceWithDetails extends AttendanceRecord {
   liveWorkingMinutes?: number;
   liveBreakMinutes?: number;
   liveEffectiveMinutes?: number;
+  shiftStartTime?: string;
+  shiftEndTime?: string;
 }
 
 export interface LeaveRecord {
@@ -400,6 +402,13 @@ export interface SOPRecord {
   content: string;
   version: string;
   tags?: string | null;
+  fileUrl?: string | null;
+  fileName?: string | null;
+  fileType?: string | null;
+  logoUrl?: string | null;
+  brandColors?: string | null;
+  typography?: string | null;
+  clientId?: string | null;
   createdById: string;
   createdAt: string;
   updatedAt: string;
@@ -1950,8 +1959,15 @@ class DatabaseService {
     const liveEffectiveMinutes = Math.max(0, liveWorkingMinutes + liveOvertimeMinutes);
     const isCurrentlyWorking = (!!attendance.clockIn && !attendance.clockOut && !activeBreak) || !!activeOvertime;
 
+    const settings = this.getSettings();
+    const override = this.getScheduleOverrideByUserId(attendance.userId);
+    const shiftStartTime = override?.customStartTime || settings?.officeStartTime || '09:00';
+    const shiftEndTime = override?.customEndTime || settings?.officeEndTime || '18:00';
+
     return {
       ...attendance,
+      shiftStartTime,
+      shiftEndTime,
       user: user ? { id: user.id, name: user.name, email: user.email, role: user.role, profileImage: user.profileImage, createdAt: user.createdAt, updatedAt: user.updatedAt } : undefined,
       breaks,
       activeBreak,
@@ -2095,7 +2111,10 @@ class DatabaseService {
 
     const trimmedReason = (earlyClockOutReason || clockOutReason || '').trim();
     if (isEarly && !trimmedReason) {
-      throw new Error('You are clocking out before your regular working time (6:00 PM). Please provide a reason.');
+      const period = endH >= 12 ? 'PM' : 'AM';
+      const displayHour = endH % 12 === 0 ? 12 : endH % 12;
+      const displayMin = String(endM).padStart(2, '0');
+      throw new Error(`You are clocking out before your regular working time (${displayHour}:${displayMin} ${period}). Please provide a reason.`);
     }
 
     const finalReason = trimmedReason || null;
@@ -4149,6 +4168,28 @@ class DatabaseService {
       });
     }
     return true;
+  }
+
+  public assignShiftSlot(userIds: string[], slot: 'SLOT_1' | 'SLOT_2', adminUserId?: string) {
+    const slotConfig =
+      slot === 'SLOT_2'
+        ? { customStartTime: '10:00', customEndTime: '19:00', notes: 'Shift Slot 2 (10:00 AM – 7:00 PM)' }
+        : { customStartTime: '09:00', customEndTime: '18:00', notes: 'Shift Slot 1 (9:00 AM – 6:00 PM)' };
+
+    const updated: EmployeeScheduleOverrideRecord[] = [];
+    for (const userId of userIds) {
+      const record = this.setScheduleOverride(
+        {
+          userId,
+          customStartTime: slotConfig.customStartTime,
+          customEndTime: slotConfig.customEndTime,
+          notes: slotConfig.notes,
+        },
+        adminUserId
+      );
+      updated.push(record);
+    }
+    return updated;
   }
 
   // --- ADMIN ATTENDANCE ADJUSTMENTS ---
