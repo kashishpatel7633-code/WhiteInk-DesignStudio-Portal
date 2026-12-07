@@ -133,6 +133,18 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (payload: { email: string; otp: string; newPassword: string }) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   // Access Requests (Tier 1)
   requestAccess: (payload: { name: string; email: string; requestedRole: Role; companyName?: string }) =>
     request<{ message: string; request: AccessRequest }>('/access-requests', {

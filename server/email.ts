@@ -641,6 +641,56 @@ White Ink Administration
 }
 
 /**
+ * Sends a 6-digit password reset OTP to a portal user.
+ */
+export async function sendPasswordResetOtpEmail(params: {
+  toEmail: string;
+  userName: string;
+  otp: string;
+  expiresInMinutes: number;
+}): Promise<{ success: boolean; emailRecord: SentEmailRecord }> {
+  const { toEmail, userName, otp, expiresInMinutes } = params;
+  const subject = `White Ink Portal — Password Reset Code`;
+  const previewText = `Your password reset code is ${otp} (valid for ${expiresInMinutes} minutes).`;
+
+  const plainText = `
+Hello ${userName},
+
+We received a request to reset your password for the White Ink Design Studio / PlanForge Portal.
+
+Your Password Reset Code: ${otp}
+This code expires in ${expiresInMinutes} minutes.
+
+If you did not request a password reset, you can safely ignore this email.
+
+Best regards,
+White Ink Administration
+  `.trim();
+
+  const htmlContent = `
+    <p style="font-size: 14px; color: #333;">Hello <strong>${userName}</strong>,</p>
+    <p style="font-size: 14px; color: #444;">We received a request to reset your password for the White Ink Design Studio / PlanForge Portal.</p>
+
+    <div style="background-color: #fbfaf6; border: 1px solid #e7dfcb; border-radius: 8px; padding: 20px; margin: 20px 0; text-align: center;">
+      <p style="margin: 0 0 8px; font-size: 12px; color: #8e7028; text-transform: uppercase; letter-spacing: 1px; font-weight: 700;">Password Reset Code</p>
+      <p style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #1a1918; font-family: monospace;">${otp}</p>
+      <p style="margin: 10px 0 0; font-size: 12px; color: #777;">Valid for ${expiresInMinutes} minutes</p>
+    </div>
+
+    <p style="font-size: 12px; color: #777;">If you did not request a password reset, you can safely ignore this email.</p>
+  `;
+
+  return dispatchEmail({
+    to: toEmail,
+    subject,
+    plainText,
+    html: wrapEmailHtml(`Password Reset Request`, htmlContent),
+    category: 'PASSWORD_RESET',
+    previewText,
+  });
+}
+
+/**
  * Returns the history of dispatched automated emails for testing/debugging.
  */
 export function getSentEmailsLog(): SentEmailRecord[] {
