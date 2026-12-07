@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import { db, ApprovalStatus } from '../db.ts';
 import { requireAuth, requireRoles, AuthenticatedRequest, sanitizeUser } from '../auth.ts';
-import { uploadFileToDrive, ensureProjectFolderStructure } from '../services/google/drive.ts';
+import { uploadFileToDrive, ensureProjectFolderStructure, resolveMonthlySubfolder } from '../services/google/drive.ts';
 import { sendTaskSubmittedForReviewEmail, sendApprovalDecisionEmail } from '../email.ts';
 
 const upload = multer({
@@ -187,7 +187,8 @@ approvalsRouter.post(
           clientId: project.clientId,
           driveFolderId: project.driveFolderId,
         });
-        const targetFolderId = hierarchy.structure?.subfolders.deliverables || hierarchy.structure?.projectFolderId;
+        const baseFolderId = hierarchy.structure?.subfolders.deliverables || hierarchy.structure?.projectFolderId;
+        const targetFolderId = await resolveMonthlySubfolder(baseFolderId);
         if (targetFolderId) {
           const uploadResult = await uploadFileToDrive({
             filename: req.file.originalname,

@@ -137,13 +137,6 @@ function TeamPortalMain() {
     };
   }, [user?.id]);
 
-  // Redirect SUPER_ADMIN away from worker task detail page to tasks list
-  useEffect(() => {
-    if (user?.role === 'SUPER_ADMIN' && currentPath.startsWith('/tasks/')) {
-      setCurrentPath('/tasks');
-    }
-  }, [user?.role, currentPath]);
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center">
@@ -194,9 +187,9 @@ function TeamPortalMain() {
   const projectDetailMatch = currentPath.match(/^\/projects\/([a-zA-Z0-9_-]+)$/);
   const activeProjectId = projectDetailMatch ? projectDetailMatch[1] : null;
 
-  // Parse task detail route: /tasks/:id (SUPER_ADMIN cannot enter worker task execution page)
+  // Parse task detail route: /tasks/:id
   const taskDetailMatch = currentPath.match(/^\/tasks\/([a-zA-Z0-9_-]+)$/);
-  const activeTaskId = taskDetailMatch && user?.role !== 'SUPER_ADMIN' ? taskDetailMatch[1] : null;
+  const activeTaskId = taskDetailMatch ? taskDetailMatch[1] : null;
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] flex antialiased selection:bg-[var(--accent-gold-soft)] selection:text-[var(--text-primary)]">

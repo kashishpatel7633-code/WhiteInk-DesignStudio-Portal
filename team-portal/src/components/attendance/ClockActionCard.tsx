@@ -275,21 +275,9 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
       setClockOutReasonTitle(status.title);
       setShowEarlyClockOutModal(true);
     } else {
-      setShowClockOutModal(true);
+      setPendingClockOutPayload({});
+      setShowEodModalAfterClockOut(true);
     }
-  };
-
-  const handleClockOut = () => {
-    const trimmedTask = tomorrowTask.trim();
-    if (!trimmedTask) {
-      setActionError('Please specify your planned task for tomorrow before clocking out.');
-      return;
-    }
-    setShowClockOutModal(false);
-    setActionError(null);
-    setPendingClockOutPayload({ tomorrowTask: trimmedTask });
-    setTomorrowTask('');
-    setShowEodModalAfterClockOut(true);
   };
 
   const handleEarlyClockOut = (e?: React.FormEvent) => {
@@ -945,69 +933,6 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
           document.body
         )}
 
-      {/* Normal Clock Out Confirmation Modal */}
-      {showClockOutModal &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[6px] transition-all animate-fadeIn">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#EDE7DD] space-y-4 animate-gold-fade-in">
-              <div className="flex items-center gap-3 text-[#9E2A2B]">
-                <div className="p-2.5 bg-[#FDF0ED] rounded-xl">
-                  <AlertTriangle className="h-6 w-6" />
-                </div>
-                <h3 className="font-serif text-lg font-bold text-neutral-900">Confirm Clock Out</h3>
-              </div>
-              <p className="text-sm text-neutral-600 leading-relaxed">
-                Are you sure you want to clock out for today? This will finalize your shift record with{' '}
-                <strong className="font-bold text-neutral-900">
-                  {Math.floor(totalWorkingSec / 3600)}h {Math.floor((totalWorkingSec % 3600) / 60)}m
-                </strong>{' '}
-                of working hours.
-              </p>
-
-              <div className="space-y-1.5 p-3.5 bg-[#FAF7F2] border border-[#EDE7DD] rounded-xl">
-                <label htmlFor="normal-clockout-tomorrow-task" className="block text-xs font-bold text-neutral-800">
-                  Tomorrow's Planned Task / To-Do <span className="text-[#9E2A2B]">*</span>
-                </label>
-                <p className="text-[11px] text-neutral-500">
-                  Kal ka planned task daalna zaroori hai. Auto-reminder notification will be scheduled for tomorrow.
-                </p>
-                <input
-                  id="normal-clockout-tomorrow-task"
-                  type="text"
-                  required
-                  value={tomorrowTask}
-                  onChange={(e) => setTomorrowTask(e.target.value)}
-                  placeholder="e.g., Finalize floor plan CAD, review client comments..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#EDE7DD] bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#BA954F] focus:border-[#BA954F]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#EDE7DD]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowClockOutModal(false);
-                    setTomorrowTask('');
-                  }}
-                  className="btn-gold-secondary px-4 py-2 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClockOut}
-                  disabled={isProcessing || !tomorrowTask.trim()}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#9E2A2B] hover:bg-[#831F20] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
-                >
-                  {isProcessing ? 'Processing...' : 'Yes, Clock Out'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
       {/* Early / Late Clock Out Reason Modal */}
       {showEarlyClockOutModal &&
         typeof document !== 'undefined' &&
@@ -1328,8 +1253,19 @@ export const ClockActionCard: React.FC<ClockActionCardProps> = ({
         }}
         onSuccess={async () => {
           if (pendingClockOutPayload) {
-            await api.clockOut(pendingClockOutPayload);
-            setPendingClockOutPayload(null);
+            try {
+              await api.clockOut(pendingClockOutPayload);
+              setPendingClockOutPayload(null);
+            } catch (err: any) {
+              const msg = err?.message || '';
+              if (msg.toLowerCase().includes('before your regular working time') || msg.toLowerCase().includes('provide a reason')) {
+                setShowEodModalAfterClockOut(false);
+                setClockOutReasonTitle('Early Clock-Out Reason');
+                setShowEarlyClockOutModal(true);
+                return;
+              }
+              throw err;
+            }
           }
           setShowEodModalAfterClockOut(false);
           onAttendanceChange();

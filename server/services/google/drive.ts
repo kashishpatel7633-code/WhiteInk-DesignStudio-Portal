@@ -306,6 +306,72 @@ export async function ensureProjectFolderStructure(project: {
 }
 
 /**
+ * Formats a date into a human-readable month folder name (e.g. "December 2026").
+ */
+export function getMonthFolderName(date: Date = new Date()): string {
+  const month = date.toLocaleString('en-US', { month: 'long' });
+  const year = date.getFullYear();
+  return `${month} ${year}`;
+}
+
+/**
+ * Ensures a month subfolder (e.g. "December 2026") exists under the given parent folder
+ * (such as Proofs, Handover, Revisions, or Deliverables) without touching existing files.
+ */
+export async function ensureMonthFolder(
+  parentFolderId: string,
+  date: Date = new Date()
+): Promise<{ success: boolean; folderId?: string; error?: string }> {
+  const authRes = await getAuthenticatedClient();
+  if (!authRes.success) return { success: false, error: authRes.message };
+
+  const drive = google.drive({ version: 'v3', auth: authRes.oauth2Client });
+  const monthName = getMonthFolderName(date);
+
+  try {
+    const query = `name = '${monthName.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and '${parentFolderId}' in parents`;
+    const listRes = await drive.files.list({
+      q: query,
+      fields: 'files(id, name)',
+      spaces: 'drive',
+    });
+
+    let folderId = listRes.data.files?.[0]?.id || undefined;
+    if (!folderId) {
+      const createRes = await drive.files.create({
+        requestBody: {
+          name: monthName,
+          mimeType: 'application/vnd.google-apps.folder',
+          parents: [parentFolderId],
+        },
+        fields: 'id',
+      });
+      folderId = createRes.data.id || undefined;
+    }
+
+    if (folderId) {
+      return { success: true, folderId };
+    }
+    return { success: false, error: `Failed to create or find month folder "${monthName}".` };
+  } catch (err: any) {
+    console.warn(`[DRIVE] Could not ensure month folder "${monthName}":`, err?.message);
+    return { success: false, error: sanitizeErrorMessage(err) };
+  }
+}
+
+/**
+ * Resolves the monthly subfolder inside a base project subfolder, falling back to the base folder on error.
+ */
+export async function resolveMonthlySubfolder(
+  baseFolderId: string | undefined,
+  date: Date = new Date()
+): Promise<string | undefined> {
+  if (!baseFolderId) return undefined;
+  const monthRes = await ensureMonthFolder(baseFolderId, date);
+  return monthRes.success && monthRes.folderId ? monthRes.folderId : baseFolderId;
+}
+
+/**
  * Uploads a file buffer directly into the designated Google Drive folder.
  * Files remain strictly private (NO public read permissions).
  */
@@ -461,58 +527,6 @@ export async function deleteDriveFile(fileId: string): Promise<{ success: boolea
     if (status === 404) {
       return { success: true, notFound: true };
     }
-    return { success: false, error: sanitizeErrorMessage(err) };
-  }
-}
-
-/**
- * Replaces an existing file's content and metadata in-place on Google Drive so old versions do not accumulate.
- */
-export async function replaceFileInDrive(options: {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  buffer: Buffer;
-}): Promise<{
-  success: boolean;
-  fileId?: string;
-  fileName?: string;
-  size?: number;
-  mimeType?: string;
-  error?: string;
-}> {
-  const { fileId, filename, mimeType, buffer } = options;
-  const authRes = await getAuthenticatedClient();
-  if (!authRes.success) return { success: false, error: authRes.message };
-
-  const drive = google.drive({ version: 'v3', auth: authRes.oauth2Client });
-
-  try {
-    const stream = new Readable();
-    stream.push(buffer);
-    stream.push(null);
-
-    const res = await drive.files.update({
-      fileId,
-      requestBody: {
-        name: filename,
-      },
-      media: {
-        mimeType: mimeType || 'application/octet-stream',
-        body: stream,
-      },
-      fields: 'id, name, mimeType, size',
-    });
-
-    return {
-      success: true,
-      fileId: res.data.id || fileId,
-      fileName: res.data.name || filename,
-      size: res.data.size ? Number(res.data.size) : buffer.length,
-      mimeType: res.data.mimeType || mimeType,
-    };
-  } catch (err: any) {
-    console.error('Google Drive file replace failed:', err?.message || err);
     return { success: false, error: sanitizeErrorMessage(err) };
   }
 }

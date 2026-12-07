@@ -519,11 +519,32 @@ export interface DatabaseSchema {
   overtimeSessions: OvertimeSessionRecord[];
 }
 
+const STUDIO_TIMEZONE = process.env.STUDIO_TIMEZONE || 'Asia/Kolkata';
+
+export function getStudioMinutesOfDay(d: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: STUDIO_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const h = Number(parts.find((p) => p.type === 'hour')?.value || 0) % 24;
+  const m = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  return h * 60 + m;
+}
+
 export function getTodayDateString(d: Date = new Date()): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: STUDIO_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  if (year && month && day) return `${year}-${month}-${day}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function toIsoSafe(val: any, fallback = new Date().toISOString()): string {
@@ -2038,7 +2059,7 @@ class DatabaseService {
 
     const [startH, startM] = officeStart.split(':').map((v) => parseInt(v, 10) || 0);
     const scheduledStartMins = startH * 60 + startM + graceMinutes;
-    const actualClockInMins = now.getHours() * 60 + now.getMinutes();
+    const actualClockInMins = getStudioMinutesOfDay(now);
     const isLate = actualClockInMins > scheduledStartMins;
     const initialStatus: AttendanceStatus = isLate ? 'LATE' : 'PRESENT';
 
@@ -2121,7 +2142,7 @@ class DatabaseService {
 
     const [endH, endM] = officeEnd.split(':').map((v) => parseInt(v, 10) || 0);
     const scheduledEndMins = endH * 60 + endM;
-    const actualClockOutMins = now.getHours() * 60 + now.getMinutes();
+    const actualClockOutMins = getStudioMinutesOfDay(now);
     const isEarly = actualClockOutMins < scheduledEndMins;
 
     const trimmedReason = (earlyClockOutReason || clockOutReason || '').trim();
@@ -2656,6 +2677,17 @@ class DatabaseService {
 
     const taskMap = new Map<string, any>();
 
+    const isTaskCompletedByMember = (task?: TaskRecord | null): boolean =>
+      Boolean(
+        task &&
+          (task.status === 'COMPLETED' ||
+            (task.status === 'REVIEW' &&
+              (Boolean(task.submittedAt) ||
+                task.clientApprovalStatus === 'INTERNAL_REVIEW' ||
+                task.clientApprovalStatus === 'PENDING' ||
+                task.clientApprovalStatus === 'APPROVED')))
+      );
+
     // Add logged tasks
     timeLogs.forEach((log) => {
       const existing = taskMap.get(log.taskId);
@@ -2671,7 +2703,7 @@ class DatabaseService {
           status: task?.status || 'IN_PROGRESS',
           priority: task?.priority || 'MEDIUM',
           totalLoggedMinutes: log.durationMinutes,
-          isCompleted: task?.status === 'COMPLETED',
+          isCompleted: isTaskCompletedByMember(task),
           type: 'TASK',
         };
         taskMap.set(log.taskId, item);
@@ -2690,7 +2722,7 @@ class DatabaseService {
           status: t.status,
           priority: t.priority,
           totalLoggedMinutes: 0,
-          isCompleted: t.status === 'COMPLETED',
+          isCompleted: isTaskCompletedByMember(t),
           type: 'TASK',
         });
       }

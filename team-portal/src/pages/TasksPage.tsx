@@ -228,9 +228,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({
               key={task.id}
               className="p-4 sm:p-5 hover:bg-[#FAF7F2] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer group"
               onClick={() => {
-                if (user?.role === 'SUPER_ADMIN') {
-                  setViewingTask(task);
-                } else if (onNavigate) {
+                if (onNavigate) {
                   onNavigate(`/tasks/${task.id}`);
                 } else {
                   setViewingTask(task);

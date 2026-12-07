@@ -473,31 +473,6 @@ export const api = {
     });
   },
 
-  updateTaskProof: (id: string, payload: { deliverableUrl?: string; submissionDescription?: string; proofDetails?: string; file?: File }) => {
-    if (payload.file) {
-      const formData = new FormData();
-      if (payload.submissionDescription !== undefined) formData.append('submissionDescription', payload.submissionDescription);
-      if (payload.proofDetails !== undefined) formData.append('proofDetails', payload.proofDetails);
-      if (payload.deliverableUrl !== undefined) formData.append('deliverableUrl', payload.deliverableUrl);
-      formData.append('file', payload.file);
-
-      return fetch(`${API_BASE}/tasks/${id}/proof`, {
-        method: 'PUT',
-        headers: getAuthHeader(),
-        body: formData,
-      }).then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.message || 'Failed to update proof');
-        return data as Task;
-      });
-    }
-
-    return request<Task>(`/tasks/${id}/proof`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
   deleteTaskProof: (id: string, clearUrl = false) =>
     request<{ message: string; driveDeleted: boolean; task: Task }>(`/tasks/${id}/proof${clearUrl ? '?clearUrl=true' : ''}`, {
       method: 'DELETE',

@@ -118,7 +118,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [isManagingProof, setIsManagingProof] = useState(false);
   const [proofActionMessage, setProofActionMessage] = useState('');
   const [proofActionError, setProofActionError] = useState('');
-  const replaceProofInputRef = useRef<HTMLInputElement | null>(null);
 
   // Load Task Data
   const loadTask = useCallback(async () => {
@@ -268,26 +267,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
       console.error('Failed to approve task:', err);
     } finally {
       setIsApproving(false);
-    }
-  };
-
-  // Replace or Add Proof directly from portal (syncs with Google Drive)
-  const handleReplaceOrAddProofFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !task) return;
-    setIsManagingProof(true);
-    setProofActionError('');
-    setProofActionMessage('');
-    try {
-      await api.updateTaskProof(task.id, { file });
-      setProofActionMessage(`Proof "${file.name}" saved & synced with Google Drive.`);
-      setTimeout(() => setProofActionMessage(''), 4000);
-      await loadTask();
-    } catch (err: any) {
-      setProofActionError(err.message || 'Failed to update proof file.');
-    } finally {
-      setIsManagingProof(false);
     }
   };
 
@@ -720,60 +699,18 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                         </button>
                       )}
 
-                      {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
-                        <>
-                          <input
-                            ref={replaceProofInputRef}
-                            type="file"
-                            accept="image/*,.pdf,.zip"
-                            className="hidden"
-                            onChange={handleReplaceOrAddProofFile}
-                          />
-                          <button
-                            type="button"
-                            disabled={isManagingProof}
-                            onClick={() => replaceProofInputRef.current?.click()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-white hover:bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                            <span>{isManagingProof ? 'Updating...' : task.driveFileId ? 'Replace Proof' : 'Add Proof File'}</span>
-                          </button>
-
-                          {(task.driveFileId || task.deliverableUrl) && (
-                            <button
-                              type="button"
-                              disabled={isManagingProof}
-                              onClick={handleDeleteProof}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Delete Proof</span>
-                            </button>
-                          )}
-                        </>
+                      {!isClient && task.clientApprovalStatus !== 'APPROVED' && (task.driveFileId || task.deliverableUrl) && (
+                        <button
+                          type="button"
+                          disabled={isManagingProof}
+                          onClick={handleDeleteProof}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete Proof</span>
+                        </button>
                       )}
                     </div>
-                  </div>
-                )}
-
-                {!task.deliverableUrl && !task.driveFileId && !isClient && task.clientApprovalStatus !== 'APPROVED' && (
-                  <div className="pt-2 flex flex-wrap items-center gap-2">
-                    <input
-                      ref={replaceProofInputRef}
-                      type="file"
-                      accept="image/*,.pdf,.zip"
-                      className="hidden"
-                      onChange={handleReplaceOrAddProofFile}
-                    />
-                    <button
-                      type="button"
-                      disabled={isManagingProof}
-                      onClick={() => replaceProofInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-[#FAF4EC] hover:bg-[#F5EFE6] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                    >
-                      <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                      <span>{isManagingProof ? 'Uploading...' : 'Add New Proof File'}</span>
-                    </button>
                   </div>
                 )}
               </div>

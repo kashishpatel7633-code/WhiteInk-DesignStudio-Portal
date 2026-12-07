@@ -73,13 +73,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
     logAndCloseFocusTimer,
   } = useTimer();
 
-  // Redirect SUPER_ADMIN away from worker task detail page
-  useEffect(() => {
-    if (user?.role === 'SUPER_ADMIN') {
-      onBack();
-    }
-  }, [user?.role, onBack]);
-
   const [task, setTask] = useState<Task | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -117,7 +110,6 @@ const [proofFile, setProofFile] = useState<File | null>(null);
   const [isManagingProof, setIsManagingProof] = useState(false);
   const [proofActionMessage, setProofActionMessage] = useState('');
   const [proofActionError, setProofActionError] = useState('');
-  const replaceProofInputRef = useRef<HTMLInputElement | null>(null);
 
   // Client Review State
   const [isApproving, setIsApproving] = useState(false);
@@ -151,6 +143,7 @@ const [proofFile, setProofFile] = useState<File | null>(null);
         let resolvedTask = found;
         if (
           found.status === 'TODO' &&
+          found.assignedToId === user?.id &&
           user?.role !== 'CLIENT' &&
           autoStartedTaskIdRef.current !== found.id
         ) {
@@ -272,7 +265,7 @@ const [proofFile, setProofFile] = useState<File | null>(null);
         submissionDescription: submissionDescription.trim(),
         deliverableUrl: proofFile ? undefined : (deliverableUrl.trim() || undefined),
         file: proofFile || undefined,
-        sendDirectlyToClient,
+        sendDirectlyToClient: isAdminOrSuper ? true : sendDirectlyToClient,
       });
       setProofFile(null);
       setSubmissionSuccess(true);
@@ -282,26 +275,6 @@ const [proofFile, setProofFile] = useState<File | null>(null);
       setSubmissionError(err.message || 'Failed to submit deliverable.');
     } finally {
       setIsSubmittingProof(false);
-    }
-  };
-
-  // Replace or Add Proof directly from portal (syncs with Google Drive)
-  const handleReplaceOrAddProofFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !task) return;
-    setIsManagingProof(true);
-    setProofActionError('');
-    setProofActionMessage('');
-    try {
-      await api.updateTaskProof(task.id, { file });
-      setProofActionMessage(`Proof "${file.name}" saved & synced with Google Drive.`);
-      setTimeout(() => setProofActionMessage(''), 4000);
-      await loadTask();
-    } catch (err: any) {
-      setProofActionError(err.message || 'Failed to update proof file.');
-    } finally {
-      setIsManagingProof(false);
     }
   };
 
@@ -764,44 +737,23 @@ const [proofFile, setProofFile] = useState<File | null>(null);
                       </button>
                     )}
 
-                    {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
-                      <>
-                        <input
-                          ref={replaceProofInputRef}
-                          type="file"
-                          accept="image/*,video/*,.pdf,.zip"
-                          className="hidden"
-                          onChange={handleReplaceOrAddProofFile}
-                        />
-                        <button
-                          type="button"
-                          disabled={isManagingProof}
-                          onClick={() => replaceProofInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1C1917] bg-white hover:bg-[#FAF4EC] border border-[#DFD5C6] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                        >
-                          <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                          <span>{isManagingProof ? 'Updating...' : task.driveFileId ? 'Replace Proof' : 'Add Proof File'}</span>
-                        </button>
-
-                        {(task.driveFileId || task.deliverableUrl) && (
-                          <button
-                            type="button"
-                            disabled={isManagingProof}
-                            onClick={handleDeleteProof}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Delete Proof</span>
-                          </button>
-                        )}
-                      </>
+                    {!isClient && isAssignee && task.clientApprovalStatus !== 'APPROVED' && (task.driveFileId || task.deliverableUrl) && (
+                      <button
+                        type="button"
+                        disabled={isManagingProof}
+                        onClick={handleDeleteProof}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete Proof</span>
+                      </button>
                     )}
                   </div>
                 </div>
               )}
 
-              {/* Submit / Re-Submit Form (For Team Member / Staff when not finally approved) */}
-              {!isClient && task.clientApprovalStatus !== 'APPROVED' && (
+              {/* Submit / Re-Submit Form (Only for the assigned user when not finally approved) */}
+              {!isClient && isAssignee && task.clientApprovalStatus !== 'APPROVED' && (
                 <div className={isSubmitted ? 'pt-3 border-t border-[#EDE7DD] space-y-4' : 'space-y-4'}>
                   {isSubmitted && (
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C7E72] flex items-center gap-1.5">
@@ -910,7 +862,7 @@ const [proofFile, setProofFile] = useState<File | null>(null);
                         <Send className="h-4 w-4" />
                         {isSubmittingProof
                           ? 'Submitting Deliverable...'
-                          : sendDirectlyToClient
+                          : isAdminOrSuper || sendDirectlyToClient
                           ? 'Submit Directly to Client'
                           : 'Submit Deliverable for Internal Review'}
                       </button>
@@ -976,6 +928,63 @@ const [proofFile, setProofFile] = useState<File | null>(null);
                     </button>
                   </div>
                 </form>
+              )}
+            </div>
+          )}
+
+          {/* Section 4a-admin-status: Read-only status when Admin/Super Admin views another member's task outside INTERNAL_REVIEW */}
+          {isAdminOrSuper && !isAssignee && task.clientApprovalStatus !== 'INTERNAL_REVIEW' && (
+            <div className="bg-[#FAF7F2] rounded-3xl p-6 border border-[#EDE7DD] shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#EDE3D4] pb-3">
+                <h2 className="text-sm sm:text-base font-serif font-bold text-[#1C1917] flex items-center gap-2">
+                  <FileCheck className="h-4 w-4 text-[#BA954F]" />
+                  Admin Review Status
+                </h2>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#78716C] border border-[#DFD5C6] uppercase tracking-wider">
+                  Read-Only View
+                </span>
+              </div>
+              <p className="text-xs text-[#443B30] leading-relaxed">
+                {task.clientApprovalStatus === 'APPROVED'
+                  ? 'This task deliverable has been approved by the client.'
+                  : task.clientApprovalStatus === 'PENDING'
+                  ? 'This deliverable has been forwarded to the client and is awaiting client sign-off.'
+                  : task.status === 'REVISION_REQUESTED'
+                  ? 'Changes have been requested. Waiting for the assigned team member to upload an updated deliverable.'
+                  : 'This task is assigned to another team member. Once they submit their deliverable for review, you can approve it for the client or request changes.'}
+              </p>
+              {task.clientApprovalStatus === 'PENDING' && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowInternalChangesForm((prev) => !prev)}
+                    className="px-4 py-2 bg-white hover:bg-[#FDF2F0] text-[#B91C1C] border border-[#F5D5D0] font-bold text-xs rounded-xl transition-all cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {showInternalChangesForm ? 'Cancel Changes' : 'Request Changes'}
+                  </button>
+                  {showInternalChangesForm && (
+                    <form onSubmit={handleInternalRequestChanges} className="pt-3 mt-3 border-t border-[#EDE3D4] space-y-3">
+                      <textarea
+                        rows={3}
+                        required
+                        value={internalFeedback}
+                        onChange={(e) => setInternalFeedback(e.target.value)}
+                        placeholder="Describe the changes needed..."
+                        className="w-full px-4 py-3 text-xs sm:text-sm bg-white border border-[#DFD5C6] rounded-2xl text-[#1C1917] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#BA954F]/20 focus:border-[#BA954F]"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={isRequestingInternalChanges || !internalFeedback.trim()}
+                          className="px-5 py-2.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {isRequestingInternalChanges ? 'Sending...' : 'Send Changes to Team Member'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -1105,8 +1114,26 @@ const [proofFile, setProofFile] = useState<File | null>(null);
 
         {/* Right Column (Focus Timer Widget & Task Stats) */}
         <div className="lg:col-span-5 space-y-6">
-          {/* Focus Timer Widget */}
-          {!isClient && (
+          {/* Admin Review Summary (When Admin/Super Admin opens another team member's task) */}
+          {isAdminOrSuper && !isAssignee && (
+            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-[#EDE7DD] pb-3">
+                <div className="p-2 rounded-xl bg-[#FAF4EC] text-[#BA954F] border border-[#EDE3D4]">
+                  <FileCheck className="h-4 w-4 stroke-[2]" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-bold text-[#1C1917]">Admin Review Mode</h2>
+                  <p className="text-[11px] text-[#78716C]">Viewing {task.assignedTo?.name || 'team member'}&apos;s task</p>
+                </div>
+              </div>
+              <p className="text-xs text-[#443B30] leading-relaxed">
+                This task is assigned to <span className="font-semibold text-[#1C1917]">{task.assignedTo?.name || 'another team member'}</span>. Only the assigned member can log focus time, upload, replace, or delete proof files. As an Admin, you can review the submitted deliverable and either approve it for the client or request changes.
+              </p>
+            </div>
+          )}
+
+          {/* Focus Timer Widget (Only for the assigned user working on this task) */}
+          {!isClient && isAssignee && (
             <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#EDE7DD] shadow-xs space-y-5">
               <div className="flex items-center justify-between border-b border-[#EDE7DD] pb-3">
                 <div className="flex items-center gap-2">
@@ -1231,7 +1258,7 @@ const [proofFile, setProofFile] = useState<File | null>(null);
                       <BellOff className="h-4 w-4" />
                       Stop Alarm
                     </button>
-                    {user?.role === 'TEAM_MEMBER' && (
+                    {isAssignee && (
                       <button
                         type="button"
                         onClick={() => snoozeFocusTimer(15)}

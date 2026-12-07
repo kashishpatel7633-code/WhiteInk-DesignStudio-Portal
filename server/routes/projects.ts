@@ -3,7 +3,7 @@ import PDFDocument from 'pdfkit';
 import multer from 'multer';
 import { db, ProjectStatus, ProjectPriority } from '../db.ts';
 import { requireAuth, requireRoles, AuthenticatedRequest, sanitizeUser } from '../auth.ts';
-import { ensureProjectFolderStructure, uploadFileToDrive, deleteDriveFile } from '../services/google/drive.ts';
+import { ensureProjectFolderStructure, uploadFileToDrive, deleteDriveFile, resolveMonthlySubfolder } from '../services/google/drive.ts';
 import { createGoogleMeeting } from '../services/google/calendar.ts';
 import { sendClientProjectConfirmationEmail, sendProjectStatusChangedEmail } from '../email.ts';
 import { broadcastUpdate } from '../events.ts';
@@ -631,7 +631,8 @@ projectsRouter.post('/:id/handover-docs', requireAuth, upload.single('file'), as
           clientId: project.clientId,
           driveFolderId: project.driveFolderId,
         });
-        const targetFolderId = hierarchy.structure?.subfolders.handover || hierarchy.structure?.projectFolderId;
+        const baseFolderId = hierarchy.structure?.subfolders.handover || hierarchy.structure?.projectFolderId;
+        const targetFolderId = await resolveMonthlySubfolder(baseFolderId);
         if (targetFolderId) {
           const uploadResult = await uploadFileToDrive({
             filename: docName,
