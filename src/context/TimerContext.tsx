@@ -294,52 +294,26 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const shouldRunPeriodic = isTeamMember && isClockedIn && !isOnBreak;
+  const shouldRunPeriodic = false;
 
-  // Initialize or maintain 15-min periodic checkin target
+  // Clear any legacy 15-min periodic checkin state
   useEffect(() => {
-    if (!shouldRunPeriodic) {
-      if (isPeriodicAlarmActive) {
-        setIsPeriodicAlarmActive(false);
-        soundAlerts.stopAlarm();
-      }
-      return;
+    try {
+      localStorage.removeItem(PERIODIC_CHECKIN_STORAGE_KEY);
+    } catch {
+      // ignore
     }
-
-    const savedTarget = localStorage.getItem(PERIODIC_CHECKIN_STORAGE_KEY);
-    const now = Date.now();
-    let target = savedTarget ? parseInt(savedTarget, 10) : 0;
-
-    if (!target || isNaN(target) || target < now - 60000) {
-      target = now + PERIODIC_CYCLE_SECONDS * 1000;
-      localStorage.setItem(PERIODIC_CHECKIN_STORAGE_KEY, String(target));
+    if (isPeriodicAlarmActive) {
+      setIsPeriodicAlarmActive(false);
+      soundAlerts.stopAlarm();
     }
-  }, [shouldRunPeriodic, isPeriodicAlarmActive]);
+  }, [isPeriodicAlarmActive]);
 
   // Recalculate function that immediately updates timers from real clock timestamps
   const recalculateTimers = useCallback(() => {
     const now = Date.now();
 
-    // 1. Tick 15-min Periodic Alarm
-    if (shouldRunPeriodic) {
-      const savedTarget = localStorage.getItem(PERIODIC_CHECKIN_STORAGE_KEY);
-      if (savedTarget) {
-        const target = parseInt(savedTarget, 10);
-        const diffSec = Math.max(0, Math.ceil((target - now) / 1000));
-        setPeriodicSecondsLeft(diffSec);
-
-        if (diffSec <= 0 && !isPeriodicAlarmActive) {
-          setIsPeriodicAlarmActive(true);
-          soundAlerts.startContinuousAlarm('checkin');
-          triggerLocalNotification('White Ink Design Studio', {
-            body: '⏰ 15-Minute Focus Check-in: Please confirm your active work status.',
-            icon: '/white-ink-logo.png',
-          });
-        }
-      }
-    }
-
-    // 2. Tick Task Focus Timer
+    // Tick Task Focus Timer
     if (isFocusTimerActive && targetEndTsRef.current) {
       const remaining = Math.max(0, Math.ceil((targetEndTsRef.current - now) / 1000));
       setFocusSecondsRemaining(remaining);

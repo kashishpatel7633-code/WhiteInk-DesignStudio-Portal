@@ -1205,12 +1205,27 @@ class DatabaseService {
     };
 
     if (prisma && this.isPrismaActive) {
-      prisma.user
-        .update({
-          where: { id },
-          data: updates as any,
-        })
-        .catch(() => {});
+      // Whitelist only columns that exist on Prisma's User model so extra fields (e.g. skills) never fail the DB update
+      const prismaData: Record<string, any> = {};
+      if (updates.name !== undefined) prismaData.name = updates.name;
+      if (updates.email !== undefined) prismaData.email = updates.email;
+      if (updates.passwordHash !== undefined) prismaData.passwordHash = updates.passwordHash;
+      if (updates.role !== undefined) prismaData.role = updates.role;
+      if (updates.profileImage !== undefined) prismaData.profileImage = updates.profileImage;
+      if (updates.fcmToken !== undefined) prismaData.fcmToken = updates.fcmToken;
+      if (updates.clientId !== undefined) prismaData.clientId = updates.clientId;
+      if (updates.mustChangePassword !== undefined) prismaData.mustChangePassword = updates.mustChangePassword;
+
+      if (Object.keys(prismaData).length > 0) {
+        prisma.user
+          .update({
+            where: { id },
+            data: prismaData,
+          })
+          .catch((err: any) => {
+            console.error('[DB] Failed to persist user update to Prisma:', err?.message || err);
+          });
+      }
     }
 
     if (updates.email) {
