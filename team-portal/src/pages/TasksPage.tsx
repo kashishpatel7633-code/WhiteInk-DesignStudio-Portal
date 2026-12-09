@@ -299,19 +299,6 @@ export const TasksPage: React.FC<TasksPageProps> = ({
                   <StatusBadge status={task.status} size="sm" />
                 ) : user?.role === 'TEAM_MEMBER' ? (
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    {task.status !== 'REVIEW' && task.status !== 'COMPLETED' && task.assignedToId === user?.id && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSubmitTask(task);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#BA954F] hover:bg-[#A17B2F] rounded-xl cursor-pointer shadow-xs btn-hover-lift"
-                      >
-                        <Send className="h-3 w-3" />
-                        Submit for Client Approval
-                      </button>
-                    )}
                     {task.status === 'REVIEW' && task.clientApprovalStatus === 'PENDING' && (
                       <span className="text-[11px] font-semibold text-[#946B2D] bg-[#FAF2E6] border border-[#E8DCC8] rounded-xl px-2.5 py-1.5 whitespace-nowrap">
                         Awaiting Client Approval

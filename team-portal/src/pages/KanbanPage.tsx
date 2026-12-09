@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { PriorityBadge } from '../components/common/PriorityBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TaskModal } from '../components/tasks/TaskModal';
+import { SubmitTaskModal } from '../components/tasks/SubmitTaskModal';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import {
   Columns3,
@@ -37,6 +38,7 @@ export const KanbanPage: React.FC = () => {
   const [defaultColumnStatus, setDefaultColumnStatus] = useState<TaskStatus>('TODO');
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [submitTask, setSubmitTask] = useState<Task | null>(null);
 
   const isClient = user?.role === 'CLIENT' || user?.role === 'CLIENT_ADMIN';
   const canManage = !isClient;
@@ -90,6 +92,12 @@ export const KanbanPage: React.FC = () => {
   ];
 
   const handleStatusUpdate = async (taskId: string, newStatus: TaskStatus) => {
+    const currentTask = tasks.find((t) => t.id === taskId);
+    if (currentTask && currentTask.status === 'IN_PROGRESS' && newStatus === 'REVIEW') {
+      setSubmitTask(currentTask);
+      return;
+    }
+
     // Optimistic UI update
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
@@ -413,6 +421,17 @@ export const KanbanPage: React.FC = () => {
         message={`Are you sure you want to delete "${deletingTask?.title}"?`}
         isLoading={isDeleting}
       />
+
+      {submitTask && (
+        <SubmitTaskModal
+          task={submitTask}
+          onClose={() => setSubmitTask(null)}
+          onSubmitted={() => {
+            setSubmitTask(null);
+            loadData();
+          }}
+        />
+      )}
     </div>
   );
 };

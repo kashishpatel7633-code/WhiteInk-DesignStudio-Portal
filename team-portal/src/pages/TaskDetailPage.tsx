@@ -108,9 +108,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [isSubmittingProof, setIsSubmittingProof] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
-  const [isManagingProof, setIsManagingProof] = useState(false);
-  const [proofActionMessage, setProofActionMessage] = useState('');
-  const [proofActionError, setProofActionError] = useState('');
 
   // Client Review State
   const [isApproving, setIsApproving] = useState(false);
@@ -296,29 +293,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
     }
   };
 
-  // Delete Proof from Google Drive & Portal
-  const handleDeleteProof = async () => {
-    if (!task) return;
-    if (!window.confirm('Delete this proof from both the portal and Google Drive?')) return;
-    setIsManagingProof(true);
-    setProofActionError('');
-    setProofActionMessage('');
-    try {
-      const res = await api.deleteTaskProof(task.id);
-      setProofActionMessage(
-        res.driveDeleted
-          ? 'Proof deleted from both Google Drive and portal.'
-          : 'Proof removed from portal.'
-      );
-      setTimeout(() => setProofActionMessage(''), 4000);
-      await loadTask();
-    } catch (err: any) {
-      setProofActionError(err.message || 'Failed to delete proof.');
-    } finally {
-      setIsManagingProof(false);
-    }
-  };
-
   // Admin Internal Review Approve & Send to Client
   const handleAdminApprove = async () => {
     if (!task) return;
@@ -470,24 +444,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
 
         {/* Admin Quick Action Controls */}
         <div className="flex items-center gap-2.5 flex-wrap">
-          {!isClient && (
-            <div className="flex items-center gap-2 bg-white border border-[#DFD5C6] rounded-xl px-3 py-1.5 shadow-2xs">
-              <span className="text-xs font-semibold text-[#78716C]">Status:</span>
-              <select
-                value={task.status}
-                onChange={(e) => handleStatusChange(e.target.value as TaskStatus)}
-                disabled={isTeamMember && (task.status === 'REVIEW' || task.status === 'COMPLETED')}
-                className="text-xs font-semibold bg-transparent text-[#1C1917] focus:outline-none cursor-pointer disabled:opacity-60"
-              >
-                <option value="TODO">To Do</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="REVIEW">In Review</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="REVISION_REQUESTED">Revision Requested</option>
-              </select>
-            </div>
-          )}
-
           {isAdminOrSuper && (
             <button
               type="button"
@@ -687,86 +643,27 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                 )}
               </div>
 
-              {/* Current Submitted Proof View & Quick Actions */}
-              {isSubmitted && (
-                <div className="p-4 bg-[#FAF7F2] rounded-2xl border border-[#EDE7DD] space-y-3">
-                  {task.submissionDescription && (
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C7E72] block mb-1">
-                        Completion Summary
-                      </span>
-                      <p className="text-xs sm:text-sm text-[#443B30] whitespace-pre-wrap">
-                        {task.submissionDescription}
-                      </p>
-                    </div>
-                  )}
-
-                  {(task.driveFileName || task.driveFileId) && (
-                    <div className="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-[#EDE7DD]">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="p-2 rounded-lg bg-[#FAF4EC] border border-[#EDE3D4] text-[#BA954F] shrink-0">
-                          <FileText className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#1C1917] truncate">
-                            {task.driveFileName || 'Attached Proof File'}
-                          </p>
-                          <p className="text-[11px] text-[#78716C]">
-                            {task.driveFileSize ? `${(task.driveFileSize / 1024).toFixed(1)} KB • ` : ''}
-                            Saved in Google Drive
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {proofActionMessage && (
-                    <div className="p-3 bg-[#F0F7F2] border border-[#D1E7DD] text-[#2D6A4F] text-xs font-semibold rounded-xl flex items-center gap-2">
-                      <Check className="h-4 w-4 shrink-0" />
-                      <span>{proofActionMessage}</span>
-                    </div>
-                  )}
-                  {proofActionError && (
-                    <div className="p-3 bg-[#FDF2F0] border border-[#F5D5D0] text-[#B91C1C] text-xs font-semibold rounded-xl flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0" />
-                      <span>{proofActionError}</span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {task.deliverableUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = task.deliverableUrl!;
-                          if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
-                            api
-                              .openProtectedFile(url, task.driveFileName || 'proof', false)
-                              .catch((err) => alert(err.message || 'Failed to preview proof'));
-                          } else {
-                            const externalUrl = url.startsWith('http') ? url : `https://${url}`;
-                            window.open(externalUrl, '_blank', 'noopener,noreferrer');
-                          }
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-white hover:bg-[#FAF4EC] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>Preview Proof</span>
-                      </button>
-                    )}
-
-                    {!isClient && isAssignee && task.clientApprovalStatus !== 'APPROVED' && (task.driveFileId || task.deliverableUrl) && (
-                      <button
-                        type="button"
-                        disabled={isManagingProof}
-                        onClick={handleDeleteProof}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#B91C1C] bg-[#FDF2F0] hover:bg-[#FBE4E0] border border-[#F5D5D0] rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Delete Proof</span>
-                      </button>
-                    )}
-                  </div>
+              {/* Current Submitted Proof View (only when user is not editing the form) */}
+              {isSubmitted && (isClient || !isAssignee || task.clientApprovalStatus === 'APPROVED') && task.deliverableUrl && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = task.deliverableUrl!;
+                      if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                        api
+                          .openProtectedFile(url, task.driveFileName || 'proof', false)
+                          .catch((err) => alert(err.message || 'Failed to preview proof'));
+                      } else {
+                        const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                        window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-[#BA954F] hover:text-[#A17B2F] bg-white hover:bg-[#FAF4EC] border border-[#EDE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Preview Proof</span>
+                  </button>
                 </div>
               )}
 
@@ -862,7 +759,7 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                       </label>
                     )}
 
-                    <div className="pt-1">
+                    <div className="pt-1 flex flex-wrap items-center gap-3">
                       <button
                         type="submit"
                         disabled={isSubmittingProof}
@@ -875,6 +772,27 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                           ? 'Submit Directly to Client'
                           : 'Submit Deliverable for Internal Review'}
                       </button>
+
+                      {task.deliverableUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = task.deliverableUrl!;
+                            if (url.startsWith('/api/') || url.includes('/api/google/files/')) {
+                              api
+                                .openProtectedFile(url, task.driveFileName || 'proof', false)
+                                .catch((err) => alert(err.message || 'Failed to preview proof'));
+                            } else {
+                              const externalUrl = url.startsWith('http') ? url : `https://${url}`;
+                              window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-[#BA954F] hover:text-[#A17B2F] bg-white hover:bg-[#FAF4EC] border border-[#EDE3D4] rounded-2xl transition-all cursor-pointer shadow-2xs"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          <span>Preview Proof</span>
+                        </button>
+                      )}
                     </div>
                   </form>
                 </div>
@@ -995,27 +913,6 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
                   )}
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Section 4a-member: Direct Send to Client for Assigned Team Member when awaiting internal review */}
-          {user?.role === 'TEAM_MEMBER' && isAssignee && task.clientApprovalStatus === 'INTERNAL_REVIEW' && (
-            <div className="bg-[#FAF7F2] rounded-3xl p-6 border border-[#EDE7DD] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#1C1917]">Awaiting Internal Review</h3>
-                <p className="text-xs text-[#78716C]">
-                  If Admin / Super Admin is unavailable, you can send this deliverable directly to the client for review.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleAdminApprove}
-                disabled={isApproving}
-                className="px-5 py-2.5 bg-[#BA954F] hover:bg-[#A17B2F] text-white font-bold text-xs rounded-2xl shadow-xs transition-all cursor-pointer shrink-0 inline-flex items-center gap-2 disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {isApproving ? 'Sending...' : 'Send Directly to Client'}
-              </button>
             </div>
           )}
 

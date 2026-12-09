@@ -1062,3 +1062,62 @@ projectsRouter.get('/:id/audit-report', requireAuth, (req: AuthenticatedRequest,
   }
 });
 
+// POST /api/projects/:id/drive-folder — resolve or create the project's Google Drive folder
+projectsRouter.post('/:id/drive-folder', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const project = db.getProjectById(id);
+    if (!project) {
+      return res.status(404).json({ message: 'Project not found.' });
+    }
+
+    if (project.driveFolderId && project.driveFolderId.trim()) {
+      const folderId = project.driveFolderId.trim();
+      return res.json({
+        driveFolderId: folderId,
+        driveUrl: `https://drive.google.com/drive/folders/${folderId}`,
+      });
+    }
+
+    const hierarchy = await ensureProjectFolderStructure({
+      id: project.id,
+      name: project.name,
+      clientId: project.clientId,
+      driveFolderId: project.driveFolderId,
+    });
+
+    if (hierarchy.success && hierarchy.structure?.projectFolderId) {
+      const folderId = hierarchy.structure.projectFolderId;
+      return res.json({
+        driveFolderId: folderId,
+        driveUrl: `https://drive.google.com/drive/folders/${folderId}`,
+      });
+    }
+
+    if (project.driveUrl && project.driveUrl.trim()) {
+      const url = project.driveUrl.trim();
+      return res.json({
+        driveFolderId: null,
+        driveUrl: url.startsWith('http') ? url : `https://${url}`,
+      });
+    }
+
+    const client = db.getClientById(project.clientId);
+    if (client?.driveFolderUrl && client.driveFolderUrl.trim()) {
+      return res.json({ driveFolderId: client.driveFolderId || null, driveUrl: client.driveFolderUrl.trim() });
+    }
+    if (client?.driveFolderId && client.driveFolderId.trim()) {
+      return res.json({
+        driveFolderId: client.driveFolderId.trim(),
+        driveUrl: `https://drive.google.com/drive/folders/${client.driveFolderId.trim()}`,
+      });
+    }
+
+    const companyDriveUrl = db.getCompanyDriveUrl();
+    return res.json({ driveFolderId: null, driveUrl: companyDriveUrl || null });
+  } catch (error: any) {
+    console.error('Error resolving project Drive folder:', error);
+    return res.status(500).json({ message: 'Failed to resolve project Drive folder.' });
+  }
+});
+

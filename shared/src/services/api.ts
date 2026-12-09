@@ -256,6 +256,11 @@ export const api = {
 
   getProjectById: (id: string) => request<Project>(`/projects/${id}`),
 
+  ensureProjectDriveFolder: (id: string) =>
+    request<{ driveFolderId?: string | null; driveUrl: string | null }>(`/projects/${id}/drive-folder`, {
+      method: 'POST',
+    }),
+
   createProject: (payload: {
     name: string;
     description?: string;
