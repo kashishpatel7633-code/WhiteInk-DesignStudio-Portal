@@ -6,6 +6,7 @@ import { ClientApproval, Project, ApprovalStatus, Task } from '../types';
 import { RequestChangesModal } from '../components/tasks/RequestChangesModal';
 import { ClientTaskDetailModal } from '../components/tasks/ClientTaskDetailModal';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { openProjectDriveFolder } from '../utils/driveLink';
 import {
   FileCheck,
   Plus,
@@ -55,8 +56,8 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
     description: '',
     projectId: '',
     deliverableUrl: '',
-    file: null as File | null,
   });
+  const [isOpeningDrive, setIsOpeningDrive] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
@@ -131,10 +132,31 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
       description: '',
       projectId: projects[0]?.id || '',
       deliverableUrl: '',
-      file: null,
     });
     setSubmitError('');
     setIsSubmitModalOpen(true);
+  };
+
+  const handleOpenProjectDrive = async () => {
+    if (!submitForm.projectId) {
+      setSubmitError('Please select a Project first to open its Drive folder.');
+      return;
+    }
+    setSubmitError('');
+    setIsOpeningDrive(true);
+    try {
+      const selectedProj = projects.find((p) => p.id === submitForm.projectId);
+      const openedUrl = await openProjectDriveFolder(selectedProj, submitForm.projectId);
+      if (!openedUrl) {
+        setSubmitError('Project Google Drive folder link is not configured yet.');
+        return;
+      }
+      if (!submitForm.deliverableUrl.trim()) {
+        setSubmitForm((prev) => ({ ...prev, deliverableUrl: openedUrl }));
+      }
+    } finally {
+      setIsOpeningDrive(false);
+    }
   };
 
   const handleSubmitDeliverable = async (e: React.FormEvent) => {
@@ -147,8 +169,8 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
       setSubmitError('Please choose an associated project');
       return;
     }
-    if (!submitForm.deliverableUrl.trim() && !submitForm.file) {
-      setSubmitError('Please provide a Deliverable URL / Link OR upload a Proof Image/File.');
+    if (!submitForm.deliverableUrl.trim()) {
+      setSubmitError('Please provide a Deliverable URL / Link or upload proof to the Project Drive folder.');
       return;
     }
 
@@ -160,8 +182,7 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
         title: submitForm.title.trim(),
         description: submitForm.description.trim() || undefined,
         projectId: submitForm.projectId,
-        deliverableUrl: submitForm.deliverableUrl.trim() || undefined,
-        file: submitForm.file || undefined,
+        deliverableUrl: submitForm.deliverableUrl.trim(),
       });
 
       setIsSubmitModalOpen(false);
@@ -935,36 +956,27 @@ export const ApprovalsPage: React.FC<ApprovalsPageProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                  OR Upload Proof Image / File (Auto-saved to Drive)
+                  OR Upload Proof in Project Drive (Opens in new tab)
                 </label>
-                <div className="flex items-center gap-2.5 px-3 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0">
+                <div className="flex items-center justify-between gap-2.5 px-3 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-xl">
+                  <button
+                    type="button"
+                    onClick={handleOpenProjectDrive}
+                    disabled={isOpeningDrive}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0 disabled:opacity-50"
+                  >
                     <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                    Choose File
-                    <input
-                      type="file"
-                      accept="image/*,.pdf,.zip"
-                      className="hidden"
-                      onChange={(e) =>
-                        setSubmitForm({ ...submitForm, file: e.target.files?.[0] || null })
-                      }
-                    />
-                  </label>
-                  <span className="text-xs text-[#78716C] truncate flex-1">
-                    {submitForm.file ? submitForm.file.name : 'No file selected'}
+                    {isOpeningDrive ? 'Opening Drive...' : 'Upload in Project Drive'}
+                    <ExternalLink className="h-3 w-3 text-[#BA954F]" />
+                  </button>
+                  <span className="text-xs text-[#78716C] truncate">
+                    {projects.find((p) => p.id === submitForm.projectId)?.name
+                      ? `${projects.find((p) => p.id === submitForm.projectId)?.name} Drive`
+                      : 'Project Drive Folder'}
                   </span>
-                  {submitForm.file && (
-                    <button
-                      type="button"
-                      onClick={() => setSubmitForm({ ...submitForm, file: null })}
-                      className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer shrink-0"
-                    >
-                      Clear
-                    </button>
-                  )}
                 </div>
                 <p className="text-[11px] text-[#78716C] mt-1">
-                  * Either paste a link OR upload an image/file as proof.
+                  * Either paste a link OR click &quot;Upload in Project Drive&quot; to open the project&apos;s Drive folder in a new tab.
                 </p>
               </div>
 

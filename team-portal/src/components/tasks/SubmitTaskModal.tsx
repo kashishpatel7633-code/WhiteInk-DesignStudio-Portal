@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Upload } from 'lucide-react';
+import { ExternalLink, Upload } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Task } from '../../types';
 import { api } from '../../services/api';
+import { openProjectDriveFolder } from '../../utils/driveLink';
 
 interface SubmitTaskModalProps {
   task: Task;
@@ -13,10 +14,27 @@ interface SubmitTaskModalProps {
 export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({ task, onClose, onSubmitted }) => {
   const [submissionDescription, setSubmissionDescription] = useState('');
   const [deliverableUrl, setDeliverableUrl] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [isOpeningDrive, setIsOpeningDrive] = useState(false);
   const [sendDirectlyToClient, setSendDirectlyToClient] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleOpenDrive = async () => {
+    setError('');
+    setIsOpeningDrive(true);
+    try {
+      const openedUrl = await openProjectDriveFolder(task.project, task.projectId);
+      if (!openedUrl) {
+        setError('Project Google Drive folder link is not configured yet.');
+        return;
+      }
+      if (!deliverableUrl.trim()) {
+        setDeliverableUrl(openedUrl);
+      }
+    } finally {
+      setIsOpeningDrive(false);
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -24,8 +42,8 @@ export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({ task, onClose,
       setError('Completion description is required.');
       return;
     }
-    if (!deliverableUrl.trim() && !proofFile) {
-      setError('Please provide a Deliverable URL OR upload a Proof Image/File.');
+    if (!deliverableUrl.trim()) {
+      setError('Please provide a Deliverable URL or upload proof to the Project Drive folder.');
       return;
     }
     setIsSubmitting(true);
@@ -33,8 +51,7 @@ export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({ task, onClose,
     try {
       await api.submitTask(task.id, {
         submissionDescription: submissionDescription.trim(),
-        deliverableUrl: deliverableUrl.trim() || undefined,
-        file: proofFile || undefined,
+        deliverableUrl: deliverableUrl.trim(),
         sendDirectlyToClient,
       });
       onSubmitted();
@@ -62,34 +79,25 @@ export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({ task, onClose,
         </label>
         <div>
           <span className="block text-xs font-bold uppercase tracking-wider text-black mb-1.5">
-            OR Upload Proof Image / File <span className="text-black/50 font-medium normal-case tracking-normal">(Auto-saved to Drive)</span>
+            OR Upload Proof to Project Drive <span className="text-black/50 font-medium normal-case tracking-normal">(Opens project folder in new tab)</span>
           </span>
-          <div className="flex items-center gap-2.5 px-3 py-2 bg-gold-50/60 border border-gold-300 rounded-lg">
-            <label className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-gold-50 text-black border border-gold-300 text-xs font-semibold rounded-lg cursor-pointer shrink-0">
+          <div className="flex items-center justify-between gap-2.5 px-3 py-2 bg-gold-50/60 border border-gold-300 rounded-lg">
+            <button
+              type="button"
+              onClick={handleOpenDrive}
+              disabled={isOpeningDrive}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gold-50 text-black border border-gold-300 text-xs font-semibold rounded-lg cursor-pointer shrink-0 disabled:opacity-50"
+            >
               <Upload className="h-3.5 w-3.5 text-gold-600" />
-              Choose File
-              <input
-                type="file"
-                accept="image/*,.pdf,.zip"
-                className="hidden"
-                onChange={(e) => setProofFile(e.target.files?.[0] || null)}
-              />
-            </label>
-            <span className="text-xs text-black/60 truncate flex-1">
-              {proofFile ? proofFile.name : 'No file selected'}
+              {isOpeningDrive ? 'Opening Drive...' : 'Upload in Project Drive'}
+              <ExternalLink className="h-3 w-3 text-gold-600" />
+            </button>
+            <span className="text-xs text-black/60 truncate">
+              {task.project?.name ? `${task.project.name} Drive Folder` : 'Project Drive Folder'}
             </span>
-            {proofFile && (
-              <button
-                type="button"
-                onClick={() => setProofFile(null)}
-                className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer shrink-0"
-              >
-                Clear
-              </button>
-            )}
           </div>
           <p className="text-[11px] text-black/55 mt-1">
-            * Either paste a Deliverable URL OR upload a Proof Image/File.
+            * Either paste a Deliverable URL OR click &quot;Upload in Project Drive&quot; to open the project&apos;s Drive folder in a new tab.
           </p>
         </div>
         <label className="flex items-center gap-2.5 p-3 rounded-xl bg-gold-50/70 border border-gold-200 cursor-pointer">

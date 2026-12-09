@@ -88,7 +88,7 @@ export interface Milestone {
   progress: number; // 0-100
   createdAt?: string;
   updatedAt?: string;
-  project?: { id: string; name: string; status?: ProjectStatus } | null;
+  project?: { id: string; name: string; status?: ProjectStatus; driveUrl?: string | null; driveFolderId?: string | null } | null;
 }
 
 export interface ClientApproval {
@@ -229,7 +229,7 @@ export interface Task {
   overdueNotifiedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
-  project?: { id: string; name: string; status?: ProjectStatus } | null;
+  project?: { id: string; name: string; status?: ProjectStatus; driveUrl?: string | null; driveFolderId?: string | null } | null;
   assignedTo?: User | null;
   createdBy?: User | null;
   reviewedBy?: User | null;

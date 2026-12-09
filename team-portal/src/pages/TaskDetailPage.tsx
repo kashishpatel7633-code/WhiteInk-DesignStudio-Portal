@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { TaskModal } from '../components/tasks/TaskModal';
 import { TaskOverdueReasonModal } from '../components/tasks/TaskOverdueReasonModal';
 import { soundAlerts } from '../utils/soundAlerts';
+import { openProjectDriveFolder } from '../utils/driveLink';
 import { isTaskOrProjectOverdue } from '@shared';
 import {
   ArrowLeft,
@@ -103,7 +104,7 @@ export const TaskDetailPage: React.FC<TaskDetailPageProps> = ({
   const [submissionDescription, setSubmissionDescription] = useState('');
   const [proofDetails, setProofDetails] = useState('');
   const [deliverableUrl, setDeliverableUrl] = useState('');
-const [proofFile, setProofFile] = useState<File | null>(null);
+  const [isOpeningDrive, setIsOpeningDrive] = useState(false);
   const [isSubmittingProof, setIsSubmittingProof] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
@@ -245,6 +246,25 @@ const [proofFile, setProofFile] = useState<File | null>(null);
     }
   };
 
+  const handleOpenProjectDrive = async () => {
+    if (!task) return;
+    setSubmissionError('');
+    setIsOpeningDrive(true);
+    try {
+      const taskProject = projects.find((p) => p.id === task.projectId) || task.project;
+      const openedUrl = await openProjectDriveFolder(taskProject, task.projectId);
+      if (!openedUrl) {
+        setSubmissionError('Project Google Drive folder link is not configured yet.');
+        return;
+      }
+      if (!deliverableUrl.trim()) {
+        setDeliverableUrl(openedUrl);
+      }
+    } finally {
+      setIsOpeningDrive(false);
+    }
+  };
+
   // Submit Deliverable for Internal Review
   const handleSubmitDeliverable = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,8 +273,8 @@ const [proofFile, setProofFile] = useState<File | null>(null);
       setSubmissionError('Please describe what was completed in this task.');
       return;
     }
-    if (!deliverableUrl.trim() && !proofFile) {
-      setSubmissionError('Please provide a Deliverable Link OR upload a Proof Image/File.');
+    if (!deliverableUrl.trim()) {
+      setSubmissionError('Please provide a Deliverable Link or upload proof to the Project Drive folder.');
       return;
     }
 
@@ -263,11 +283,9 @@ const [proofFile, setProofFile] = useState<File | null>(null);
     try {
       await api.submitTask(task.id, {
         submissionDescription: submissionDescription.trim(),
-        deliverableUrl: proofFile ? undefined : (deliverableUrl.trim() || undefined),
-        file: proofFile || undefined,
+        deliverableUrl: deliverableUrl.trim(),
         sendDirectlyToClient: isAdminOrSuper ? true : sendDirectlyToClient,
       });
-      setProofFile(null);
       setSubmissionSuccess(true);
       setTimeout(() => setSubmissionSuccess(false), 4000);
       await loadTask();
@@ -807,36 +825,27 @@ const [proofFile, setProofFile] = useState<File | null>(null);
 
                       <div>
                         <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
-                          OR Upload Proof Image / Video / File (Saved to Drive)
+                          OR Upload Proof in Project Drive (Opens in new tab)
                         </label>
-                        <div className="flex items-center gap-2.5 px-3.5 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-2xl">
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0">
+                        <div className="flex items-center justify-between gap-2.5 px-3.5 py-2 bg-[#FAF7F2] border border-[#DFD5C6] rounded-2xl">
+                          <button
+                            type="button"
+                            onClick={handleOpenProjectDrive}
+                            disabled={isOpeningDrive}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-[#FAF4EC] text-[#443B30] border border-[#DFD5C6] text-xs font-semibold rounded-xl cursor-pointer shadow-2xs shrink-0 disabled:opacity-50"
+                          >
                             <Upload className="h-3.5 w-3.5 text-[#BA954F]" />
-                            Choose File
-                            <input
-                              type="file"
-                              accept="image/*,video/*,.pdf,.zip"
-                              className="hidden"
-                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
-                            />
-                          </label>
-                          <span className="text-xs text-[#78716C] truncate flex-1">
-                            {proofFile ? proofFile.name : 'No file selected'}
+                            {isOpeningDrive ? 'Opening Drive...' : 'Upload in Project Drive'}
+                            <ExternalLink className="h-3 w-3 text-[#BA954F]" />
+                          </button>
+                          <span className="text-xs text-[#78716C] truncate">
+                            {task.project?.name ? `${task.project.name} Drive` : 'Project Drive'}
                           </span>
-                          {proofFile && (
-                            <button
-                              type="button"
-                              onClick={() => setProofFile(null)}
-                              className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer shrink-0"
-                            >
-                              Clear
-                            </button>
-                          )}
                         </div>
                       </div>
                     </div>
                     <p className="text-[11px] text-[#78716C]">
-                      * Either paste a live/preview link OR upload a proof image/video/file before submitting. Replacing a file automatically deletes the old version from Drive.
+                      * Either paste a live/preview link OR click &quot;Upload in Project Drive&quot; to open the project&apos;s Drive folder in a new tab.
                     </p>
 
                     {user?.role === 'TEAM_MEMBER' && (

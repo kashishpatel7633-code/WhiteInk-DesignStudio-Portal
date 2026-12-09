@@ -486,7 +486,7 @@ tasksRouter.get('/', requireAuth, (req: AuthenticatedRequest, res: Response) => 
     return {
       ...t,
       revisionRequest: t.revisionRequest ? (typeof t.revisionRequest === 'string' ? JSON.parse(t.revisionRequest) : t.revisionRequest) : null,
-      project: project ? { id: project.id, name: project.name, status: project.status } : null,
+      project: project ? { id: project.id, name: project.name, status: project.status, driveUrl: project.driveUrl || null, driveFolderId: project.driveFolderId || null } : null,
       assignedTo: assignedTo ? sanitizeUser(assignedTo) : null,
       createdBy: createdBy ? sanitizeUser(createdBy) : null,
       reviewedBy: reviewedBy ? sanitizeUser(reviewedBy) : null,
@@ -836,7 +836,7 @@ tasksRouter.patch('/:id', requireAuth, (req: AuthenticatedRequest, res: Response
     return res.json({
       ...updated,
       revisionRequest: updated.revisionRequest ? JSON.parse(updated.revisionRequest) : null,
-      project: project ? { id: project.id, name: project.name } : null,
+      project: project ? { id: project.id, name: project.name, driveUrl: project.driveUrl || null, driveFolderId: project.driveFolderId || null } : null,
       assignedTo: assignedTo ? sanitizeUser(assignedTo) : null,
       createdBy: createdBy ? sanitizeUser(createdBy) : null,
     });
@@ -869,7 +869,7 @@ tasksRouter.patch('/:id/overdue-reason', requireAuth, (req: AuthenticatedRequest
       message: 'Delay reason submitted successfully.',
       task: {
         ...updated,
-        project: project ? { id: project.id, name: project.name } : null,
+        project: project ? { id: project.id, name: project.name, driveUrl: project.driveUrl || null, driveFolderId: project.driveFolderId || null } : null,
         assignedTo: assignedTo ? sanitizeUser(assignedTo) : null,
       },
     });
